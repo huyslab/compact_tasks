@@ -1,0 +1,624 @@
+/*
+ * Robot Factory go/no-go task styles.
+ *
+ * Ported from Sam Zorowitz's RobotFactory (study02-jspsych, app/static/css/factory-css.min.css),
+ * itself building on Nathan Taylor's factory CSS and Febby Gunawan's robot CSS.
+ *
+ * Two deliberate departures from the original:
+ *
+ * 1. Every class is prefixed `rf-`. This battery loads all task stylesheets into one page, and
+ *    the original's bare `.robot`, `.head`, `.torso`, `.shadows` and especially `.instructions`
+ *    would collide with the shared instruction styling used by every other task.
+ * 2. `--rf-scale` is derived from the viewport instead of being pinned at 1200px. The scene is
+ *    drawn at `--rf-scale` and then blown up 1.75x, so the widest element (the instructions
+ *    box, 0.32 * scale) ends up at 0.56 * scale on screen; capping scale at 160vw / 170vh keeps
+ *    that inside a phone screen in either orientation while leaving desktop at the original size.
+ *
+ * The original also pulled Orbitron from Google Fonts for the score readout. That would be an
+ * external request from inside the study iframe, so the readout falls back to a local monospace
+ * stack instead.
+ */
+
+@font-face {
+    font-family: RFElianto;
+    src: url('../../assets/fonts/robot-factory/Elianto-Regular.ttf');
+    font-display: block;
+}
+@font-face {
+    font-family: RFBACS1;
+    src: url('../../assets/fonts/robot-factory/BACS1.otf');
+    font-display: block;
+}
+@font-face {
+    font-family: RFBACS2;
+    src: url('../../assets/fonts/robot-factory/BACS2serif.otf');
+    font-display: block;
+}
+
+/* ---------------------------------- */
+/* Scene container                    */
+/* ---------------------------------- */
+
+/* The scene owns the full viewport and its own sky/floor gradient. The original set this on
+   <body>, which would leak into every following task in a module. */
+.rf-scene {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    background: linear-gradient(0deg, #808080 0%, #606060 50%, #A0A0A0 50%, #D3D3D3 100%);
+    --rf-scale: min(1200px, 160vw, 170vh);
+    /* Robot palette, overridden inline per session by the plugins so the same trial sequence
+       looks different each time the participant meets it. Defaults are the original grey. */
+    --rf-robot-body: #a9a9ad;
+    --rf-robot-limb: #555555;
+    --rf-robot-foot: #cccccc;
+}
+
+.rf-factory-wrap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform: translateY(8vh) scale(1.75);
+}
+
+/* ---------------------------------- */
+/* Factory machine components         */
+/* ---------------------------------- */
+
+/* Back wall of factory machine */
+.rf-machine-back {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(0.195 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+    background: linear-gradient(-30deg, #6a8181, #a0b1b1);
+}
+.rf-machine-back:before, .rf-machine-back:after {
+    content: '';
+    display: block;
+    position: absolute;
+    width: calc(0.065 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+    z-index: 2;
+}
+.rf-machine-back:after {
+    left: 100%;
+    transform: skewY(-60deg);
+    transform-origin: 0% 50%;
+    background: #a0b1b1;
+}
+.rf-machine-back:before {
+    right: 100%;
+    transform: skewY(60deg);
+    transform-origin: 100% 0;
+    background: #d8dfdf;
+}
+
+/* Ceiling of factory machine */
+.rf-machine-top {
+    position: absolute;
+    top: calc(50% - 0.260 * var(--rf-scale));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(0.195 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+}
+.rf-machine-top:before, .rf-machine-top:after {
+    content: '';
+    display: block;
+    position: absolute;
+    width: calc(0.195 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+    transform-origin: 50% 100%;
+    background: #f4f6f6;
+}
+.rf-machine-top:before {
+    transform: skewX(30deg) scaleY(0.435);
+}
+.rf-machine-top:after {
+    transform: skewX(-30deg) scaleY(0.435);
+}
+
+/* Factory machine internal shadows */
+.rf-shadows {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(0.039 * var(--rf-scale));
+    height: calc(0.130 * var(--rf-scale));
+}
+.rf-shadows:before, .rf-shadows:after {
+    content: '';
+    position: absolute;
+    width: calc(0.065 * var(--rf-scale));
+    height: calc(0.130 * var(--rf-scale));
+    background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.05));
+}
+.rf-shadows:before {
+    right: calc(0.130 * var(--rf-scale));
+    bottom: calc(0.013 * var(--rf-scale));
+    transform: skewY(60deg) scaleX(0.575);
+    transform-origin: 100% 50%;
+}
+.rf-shadows:after {
+    left: calc(0.130 * var(--rf-scale));
+    bottom: calc(0.013 * var(--rf-scale));
+    transform: skewY(-60deg) scaleX(0.575);
+    transform-origin: 0% 50%;
+}
+
+/* Front of factory machine */
+.rf-machine-front {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(0.195 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+    box-sizing: border-box;
+    border: calc(0.026 * var(--rf-scale)) solid #bcc8c8;
+    border-top: calc(0.052 * var(--rf-scale)) solid #bcc8c8;
+    border-bottom: calc(0.078 * var(--rf-scale)) solid #bcc8c8;
+}
+.rf-machine-front:before, .rf-machine-front:after {
+    content: '';
+    display: block;
+    position: absolute;
+    top: calc(-0.052 * var(--rf-scale));
+    width: calc(0.013 * var(--rf-scale));
+    height: calc(0.260 * var(--rf-scale));
+}
+.rf-machine-front:before {
+    right: calc(100% + 0.02561 * var(--rf-scale));
+    transform: skewY(60deg);
+    transform-origin: 100% 0;
+    background: #d8dfdf;
+}
+.rf-machine-front:after {
+    left: calc(100% + 0.02561 * var(--rf-scale));
+    transform: skewY(-60deg);
+    transform-origin: 0% 50%;
+    background: #a0b1b1;
+}
+
+/* Conveyor belt */
+.rf-conveyor {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -15%);
+    width: 100vw;
+    height: calc(0.065 * var(--rf-scale));
+    background: #303236;
+    border-bottom: calc(0.013 * var(--rf-scale)) solid #22242a;
+}
+.rf-conveyor:after {
+    content: '';
+    width: 300%;
+    position: absolute;
+    bottom: calc(-0.00975 * var(--rf-scale));
+    right: 0;
+    border-bottom: 6px dashed #55575e;
+    animation: rf-conveyor 1s;
+}
+/* Instruction and comprehension screens freeze the belt: nothing is arriving. */
+.rf-scene.rf-static .rf-conveyor:after {
+    animation: none;
+}
+@keyframes rf-conveyor {
+    0% {
+        transform: translateX(0);
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        transform: translateX(289px);
+        animation-timing-function: ease-in-out;
+    }
+}
+
+/* ---------------------------------- */
+/* Game elements                      */
+/* ---------------------------------- */
+
+.rf-scanner-light {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(0.045 * var(--rf-scale));
+    border-left: calc(0.07 * var(--rf-scale)) solid transparent;
+    border-right: calc(0.07 * var(--rf-scale)) solid transparent;
+    border-bottom: calc(0.20 * var(--rf-scale)) solid rgba(0, 0, 0, 0);
+    mix-blend-mode: soft-light;
+}
+/* The animation itself is injected per trial by the plugin, since the colour it lands on is
+   the trial's Pavlovian cue. */
+
+.rf-machine-front .rf-score-container {
+    position: absolute;
+    top: 0%;
+    left: 50%;
+    transform: translate3d(-50%, -115%, 0);
+    height: calc(0.035 * var(--rf-scale));
+    width: calc(0.040 * var(--rf-scale));
+    border: calc(0.003 * var(--rf-scale)) solid #92a6a6;
+    box-shadow: inset 0 0 2px #000000;
+    background-color: #F8F8F8;
+    text-align: center;
+}
+.rf-machine-front .rf-score-container .rf-score {
+    margin: 0;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: "Orbitron", "Courier New", Courier, monospace;
+    font-size: calc(0.0175 * var(--rf-scale));
+}
+
+/* ---------------------------------- */
+/* Robot style                        */
+/* ---------------------------------- */
+
+.rf-robot {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -57.5%);
+    width: calc(0.20 * var(--rf-scale));
+    height: calc(0.20 * var(--rf-scale));
+}
+.rf-robot[status='active'] {
+    left: 50%;
+    animation: rf-enter 1s;
+}
+@keyframes rf-enter {
+    0% {
+        left: 0%;
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        left: 50%;
+        animation-timing-function: ease-in-out;
+    }
+}
+.rf-robot[status='hidden'] {
+    left: 100%;
+    animation: rf-exit 1s;
+}
+@keyframes rf-exit {
+    0% {
+        left: 50%;
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        left: 100%;
+        animation-timing-function: ease-in-out;
+    }
+}
+.rf-antenna {
+    position: relative;
+    margin: 0 auto;
+    width: 0.5%;
+    border: calc(0.001 * var(--rf-scale)) solid transparent;
+    border-top: calc(0.001 * var(--rf-scale)) solid #777;
+    border-bottom: calc(0.01 * var(--rf-scale)) solid #888;
+}
+.rf-head {
+    position: relative;
+    margin: 0 auto;
+    height: 15%;
+    width: 15%;
+    background: radial-gradient(circle, white 15%, transparent 15%), #cc5;
+    background-size: 50% 100%;
+    background-color: var(--rf-robot-body);
+    border-radius: calc(0.01 * var(--rf-scale)) calc(0.01 * var(--rf-scale)) calc(0.005 * var(--rf-scale)) calc(0.005 * var(--rf-scale));
+    border-bottom: 4px double #666;
+}
+.rf-torso {
+    position: relative;
+    margin: 0 auto;
+    width: 15%;
+    border-top: calc(0.06 * var(--rf-scale)) solid var(--rf-robot-body);
+    border-left: calc(0.02 * var(--rf-scale)) solid transparent;
+    border-right: calc(0.02 * var(--rf-scale)) solid transparent;
+    border-radius: 8px 8px 32px 32px;
+}
+.rf-torso .rf-rune {
+    position: absolute;
+    height: calc(0.0275 * var(--rf-scale));
+    width: calc(0.0275 * var(--rf-scale));
+    top: 0%;
+    left: 50%;
+    transform: translate(-50%, calc(-0.05 * var(--rf-scale)));
+}
+/* Only trial screens reveal the rune in step with the scanner; instruction screens set it
+   directly and must not animate. */
+.rf-scene:not(.rf-static) .rf-torso .rf-rune {
+    animation: rf-action-cue 1.5s;
+}
+.rf-torso .rf-rune[set="elianto"] {
+    font-family: "RFElianto", sans-serif;
+    font-size: calc(0.0240 * var(--rf-scale));
+}
+.rf-torso .rf-rune[set="bacs1"] {
+    font-family: "RFBACS1", sans-serif;
+    font-size: calc(0.0325 * var(--rf-scale));
+    font-weight: bold;
+}
+.rf-torso .rf-rune[set="bacs2"] {
+    font-family: "RFBACS2", sans-serif;
+    font-size: calc(0.0325 * var(--rf-scale));
+    font-weight: bold;
+}
+@keyframes rf-action-cue {
+    0% {
+        opacity: 0;
+        animation-timing-function: linear;
+    }
+    90% {
+        opacity: 0;
+        animation-timing-function: linear;
+    }
+    100% {
+        opacity: 1;
+        animation-timing-function: linear;
+    }
+}
+.rf-torso .rf-left {
+    position: absolute;
+    height: calc(0.04 * var(--rf-scale));
+    width: calc(0.0125 * var(--rf-scale));
+    background-color: var(--rf-robot-limb);
+    border-radius: 0px 0px 0px 12px;
+    transform: scaleY(-1) rotate(-20deg);
+    top: calc(-0.06 * var(--rf-scale));
+    left: -95%;
+    z-index: -1;
+}
+.rf-torso .rf-right {
+    position: absolute;
+    height: calc(0.04 * var(--rf-scale));
+    width: calc(0.0125 * var(--rf-scale));
+    background-color: var(--rf-robot-limb);
+    border-radius: 0px 0px 12px 0px;
+    transform: scaleY(-1) rotate(20deg);
+    top: calc(-0.06 * var(--rf-scale));
+    left: 150%;
+    z-index: -1;
+}
+.rf-foot {
+    position: relative;
+    margin: 0 auto;
+    height: 3%;
+    width: 3%;
+    background: var(--rf-robot-foot);
+    border: calc(0.004 * var(--rf-scale)) solid #999;
+    border-radius: calc(0.05 * var(--rf-scale));
+}
+
+/* ---------------------------------- */
+/* Repair button (touch devices)      */
+/* ---------------------------------- */
+
+/* Keyboard participants press SPACE; on a touchscreen there is no equivalent, and "do nothing"
+   is a real response here, so the go action needs a target the participant can see. It sits
+   outside .rf-factory-wrap so the 1.75x scene zoom does not apply to it. */
+.rf-repair-button {
+    position: absolute;
+    left: 50%;
+    bottom: max(6vh, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 10;
+    min-width: min(60vw, 260px);
+    padding: 18px 32px;
+    border: none;
+    border-radius: 999px;
+    background: #182b4b;
+    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: clamp(18px, 4.5vw, 24px);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+.rf-repair-button:active {
+    background: #0f1c33;
+    transform: translateX(-50%) scale(0.97);
+}
+/* Dimmed until the robot is actually under the scanner. */
+.rf-repair-button[data-armed="false"] {
+    opacity: 0.4;
+}
+
+/* ---------------------------------- */
+/* Instructions                       */
+/* ---------------------------------- */
+
+/* The original hung the instructions card off the machine front, inside the 1.75x scene zoom.
+   That only ever had to fit a desktop window: on a phone in landscape there is no room above
+   the machine, and anything sized in viewport units gets multiplied by the zoom. The card and
+   its nav therefore live in an overlay layer outside .rf-factory-wrap, anchored to the bottom
+   of the screen so the robot in the centre of the scene stays visible behind it. */
+.rf-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px max(5vh, env(safe-area-inset-bottom)) 16px;
+    box-sizing: border-box;
+}
+
+.rf-instructions-box {
+    width: min(88vw, calc(0.56 * var(--rf-scale)));
+    box-sizing: border-box;
+    padding: 14px 18px;
+    background: white;
+    border: 2px solid black;
+    border-radius: 12px;
+}
+.rf-instructions-text p {
+    font-size: clamp(14px, 2.2vh, 19px);
+    line-height: 1.5em;
+    margin-block-start: 0em;
+    margin-block-end: 0em;
+    text-align: center;
+}
+.rf-instructions-text br {
+    font-size: 0;
+    line-height: 0;
+}
+.rf-nav {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+.rf-nav .jspsych-btn {
+    padding: 8px 16px;
+    font-size: clamp(13px, 1.9vh, 16px);
+}
+.rf-nav .jspsych-btn:focus {
+    outline: none;
+}
+
+/* ---------------------------------- */
+/* Comprehension check                */
+/* ---------------------------------- */
+
+/* Also lifted out of the scene zoom, and centred rather than bottom-anchored - the quiz is a
+   modal over the factory, with nothing behind it the participant needs to see. */
+.rf-comprehension-box {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    box-sizing: border-box;
+    width: min(92vw, calc(0.80 * var(--rf-scale)));
+    max-height: 86vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: #ffffff;
+    border: 2px solid black;
+    border-radius: 12px;
+    font-size: clamp(13px, 2.0vh, 17px);
+    line-height: 1.5em;
+    padding: 4px 8px 16px 8px;
+}
+.rf-comprehension-box .rf-preamble h4 {
+    font-size: clamp(14px, 2.2vh, 19px);
+    margin-block-start: 1em;
+    margin-block-end: 1.2em;
+    text-align: center;
+}
+.rf-comprehension-box .rf-question {
+    margin-top: 0em;
+    margin-bottom: 1.0em;
+    text-align: left;
+    padding: 0 1em;
+}
+.rf-comprehension-box .rf-question-text {
+    text-align: left;
+    margin: 0em;
+}
+.rf-comprehension-box .rf-option {
+    display: inline-block;
+    margin: 0.33em 1em 0em 1em;
+}
+.rf-comprehension-box .rf-option label {
+    cursor: pointer;
+}
+.rf-comprehension-box .rf-option input[type='radio'] {
+    margin-right: 0.5em;
+    width: 14px;
+    height: 14px;
+    vertical-align: middle;
+}
+.rf-comprehension-box .rf-submit {
+    display: block;
+    margin: 0 auto;
+    font-size: clamp(13px, 1.9vh, 16px);
+    padding: 8px 16px;
+}
+.rf-comprehension-error {
+    color: #930a25;
+    text-align: center;
+    margin: 0 0 0.5em 0;
+}
+
+/* ---------------------------------- */
+/* Short viewports (phones in landscape) */
+/* ---------------------------------- */
+
+/* A phone on its side has room for the scene or for a card of text, not both at the original
+   framing. Pull the factory up and shrink it so the robot - and in particular the rune on its
+   chestplate, which several instruction pages are about - stays clear of whatever is anchored
+   to the bottom of the screen. */
+@media (max-height: 560px) {
+    .rf-scene.rf-static .rf-factory-wrap {
+        transform: translateY(-8vh) scale(1.3);
+    }
+    .rf-scene:not(.rf-static) .rf-factory-wrap {
+        transform: translateY(-4vh) scale(1.5);
+    }
+    .rf-repair-button {
+        bottom: max(3vh, env(safe-area-inset-bottom));
+        padding: 10px 24px;
+        font-size: clamp(16px, 4.2vh, 20px);
+    }
+    .rf-overlay {
+        gap: 8px;
+        padding-bottom: max(2vh, env(safe-area-inset-bottom));
+    }
+    .rf-instructions-box {
+        padding: 10px 14px;
+    }
+    /* The quiz still scrolls here - five questions will not fit a landscape phone whatever the
+       type size - but tightening it keeps the number of swipes down. */
+    .rf-comprehension-box {
+        max-height: 92vh;
+        font-size: clamp(11px, 3.2vh, 15px);
+    }
+    .rf-comprehension-box .rf-preamble h4 {
+        margin-block-start: 0.4em;
+        margin-block-end: 0.6em;
+    }
+    .rf-comprehension-box .rf-question {
+        margin-bottom: 0.6em;
+    }
+}
+
+/* Finger-sized radio targets, which the desktop-derived layout above is far too tight for. */
+@media (pointer: coarse) {
+    .rf-comprehension-box .rf-option {
+        display: block;
+        margin: 0.4em 0;
+    }
+    .rf-comprehension-box .rf-option input[type='radio'] {
+        width: 20px;
+        height: 20px;
+    }
+    .rf-comprehension-box .rf-submit {
+        padding: 10px 20px;
+    }
+}

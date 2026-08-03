@@ -9,6 +9,7 @@ import { createPavlovianLotteryTimeline } from '@tasks/pavlovian-lottery/task.js
 import { createControlTimeline, computeRelativeControlBonus } from '@tasks/control/index.js';
 import { createOpenTextTimeline } from '@tasks/open-text/index.js';
 import { createReversalTimeline, computeRelativeReversalBonus } from '@tasks/reversal/index.js';
+import { createRobotGNGTimeline, computeRelativeRobotGNGBonus } from '@tasks/robot-factory/index.js';
 import { createAcceptabilityTimeline } from '@tasks/acceptability-judgment/index.js';
 import { createMedicationQuestionnaireTimeline } from '@tasks/medication-questionnaire/index.js';
 
@@ -204,6 +205,67 @@ export const TaskRegistry = {
         sequence: "The key for the sequence to use for the reversal task. Default is 'wk0'.",
         session: "Session identifier to govern session-specific behaviour. Default is 'wk0'. Should be deprecated, with settings exposed.",
         preferredOrientation: "Preferred device orientation on phones ('portrait' or 'landscape'). On a phone held in the other orientation, a 'please rotate' overlay blocks the task until it is rotated; tablets and desktop are exempt. Default is 'landscape' for reversal."
+    }
+  },
+  robot_gng: {
+    name: 'Robot Factory Go/No-Go',
+    description: 'Sam Zorowitz\'s orthogonalised go/no-go task, in which robots on a factory conveyor must be repaired or ignored. Crossing the action that pays (go/no-go) with valence (winning points vs avoiding losing them) separates instrumental learning from Pavlovian bias.',
+    createTimeline: createRobotGNGTimeline,
+    computeBonus: computeRelativeRobotGNGBonus,
+    defaultConfig: {
+      task_name: "robot_gng",
+      n_blocks: 2,
+      include_instructions: true,
+      animation_duration: 1500,
+      trial_duration: 1300,
+      feedback_duration: 1200,
+      go_button_label: "REPAIR",
+      practice_rune_set: "elianto",
+      min_practice_attempts: 4,
+      max_practice_attempts: 15,
+      max_instruction_fails: 3,
+      points_to_pounds: 0.01,
+      save_every_n_trials: 40,
+      sequence: 'wk0',
+      session: 'wk0',
+      preferredOrientation: "landscape"
+    },
+    // Every session runs the identical trial sequence and the identical schedule of confusing
+    // feedback; what changes between sessions is the colour scheme, the robot body and the runes
+    // (see SESSION_APPEARANCE in the task's utils.js). All keys therefore point at one file -
+    // they exist so that whatever `sequence` a module passes still resolves.
+    sequences: {
+        screening: '@tasks/robot-factory/sequences/trial_sequence.js',
+        wk0: '@tasks/robot-factory/sequences/trial_sequence.js',
+        wk2: '@tasks/robot-factory/sequences/trial_sequence.js',
+        wk4: '@tasks/robot-factory/sequences/trial_sequence.js',
+        wk24: '@tasks/robot-factory/sequences/trial_sequence.js',
+        wk28: '@tasks/robot-factory/sequences/trial_sequence.js',
+    },
+    requirements: {
+      css: ['@tasks/robot-factory/styles.css'],
+    },
+    resumptionRules: {
+        enabled: true,
+        granularity: 'trial'
+    },
+    configOptions: {
+        task_name: "The name of the task, used for state updates, data field prefixes and the bonus object. Default is 'robot_gng'.",
+        n_blocks: "How many of the runsheets in the loaded sequence to run, at 120 trials each. Default is 2; pass 1 for a short version, which takes the first block and the first half of the confusing-feedback schedule.",
+        include_instructions: "Whether to run the instructions and the four practice robots before the task. Default is true.",
+        animation_duration: "How long the robot takes to walk into the scanner before responses are accepted, in milliseconds. Default is 1500.",
+        trial_duration: "Length of the response window, from the scanner light coming on, in milliseconds. Default is 1300.",
+        feedback_duration: "How long the outcome stays on the machine readout, in milliseconds. Default is 1200.",
+        go_button_label: "Label on the on-screen go button shown to touchscreen participants. Keyboard participants press SPACE instead. Default is 'REPAIR'.",
+        practice_rune_set: "Rune font used for the practice robots and instruction screens - 'elianto', 'bacs1' or 'bacs2'. The main task draws its own set per participant. Default is 'elianto'.",
+        min_practice_attempts: "Minimum attempts on each practice robot before the participant can move on. Default is 4.",
+        max_practice_attempts: "Attempts on a practice robot after which the participant continues regardless, with `<task_name>_practice_capped` set. Default is 15.",
+        max_instruction_fails: "Attempts at the comprehension check after which the participant continues regardless. Failures are recorded in `<task_name>_instruction_fail`. Default is 3.",
+        points_to_pounds: "Pounds per task point, used when folding this task into a module's shared bonus pool. Default is 0.01 (a point is a penny), which gives the task a smaller share of the pool than the money-denominated tasks; raise it to weight the task more heavily.",
+        save_every_n_trials: "How often to push data to REDCap, in trials. Default is 40.",
+        sequence: "The key for the sequence file to load. Every key resolves to the same file - the trial sequence does not vary by session - so this only needs to be a key the registry knows. Default is 'wk0'.",
+        session: "Session identifier. Selects the scanner colour scheme and robot body (see SESSION_APPEARANCE in the task's utils.js), which is what stops one session's learning carrying over into the next, since the trial sequence itself is identical every time. Default is 'wk0'.",
+        preferredOrientation: "Preferred device orientation on phones ('portrait' or 'landscape'). On a phone held in the other orientation, a 'please rotate' overlay blocks the task until it is rotated; tablets and desktop are exempt. Default is 'landscape', since the factory scene is wider than it is tall."
     }
   },
   delay_discounting: {
