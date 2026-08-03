@@ -11,9 +11,14 @@
  */
 
 /**
- * The three rune alphabets a participant can be given, each split into two sets of twelve -
- * one set per block, so no rune is ever reused across blocks. Runes are meaningless shapes;
- * using a font rather than images keeps them crisp at any scale.
+ * The rune alphabets, each split into two sets of twelve - one set per block, so no rune is
+ * ever reused across blocks. The characters are typed as Latin letters but render as abstract
+ * shapes through the rune font; using a font rather than images keeps them crisp at any scale.
+ *
+ * `bacs1` and `bacs2` are the Brussels Artificial Character Sets, built to be letter-like but
+ * non-nameable, and are what the main task uses. `elianto` is a Latin display font whose glyphs
+ * stay recognisable as letters, so it is only used for the practice robots, which wear the
+ * digits 1-4 and are meant to be told apart easily.
  */
 const RUNE_SETS = {
     elianto: {
@@ -31,72 +36,33 @@ const RUNE_SETS = {
 };
 
 /**
- * Colour schemes for the scanner light, which is the Pavlovian cue - it tells the participant
- * the stakes (win points vs avoid losing points) before they have to act, but says nothing
- * about which action is correct.
+ * Which rune alphabet each session uses. This is the only thing that differs between sessions:
+ * the trial sequence, the schedule of confusing feedback and the colours are all identical.
  *
- * Two schemes, because the same trial sequence runs in every session and the colours are what
- * stop one session's learning transferring to the next. Both pairs separate mainly along the
- * blue-to-warm axis, which is the axis preserved under the common red-green colour vision
- * deficiencies - a pair a participant cannot tell apart would remove the cue entirely.
- * Scheme A is the original study's.
- */
-const COLOR_SCHEMES = {
-    A: {
-        win: { name: 'blue', scanner: '#3366ff99', outcome: '#1a3ea7' },
-        lose: { name: 'red', scanner: '#f73b6a7A', outcome: '#930a25' }
-    },
-    B: {
-        win: { name: 'purple', scanner: '#7c5cff99', outcome: '#4c2a9e' },
-        lose: { name: 'amber', scanner: '#f0a0207A', outcome: '#8a5200' }
-    }
-};
-
-/**
- * Robot body palettes, the second surface feature that varies by session. Two colour schemes
- * alone would repeat every other session; pairing them with three bodies means no session in
- * the battery shares an appearance with any other.
- */
-const ROBOT_BODIES = {
-    grey: { body: '#a9a9ad', limb: '#555555', foot: '#cccccc' },
-    bronze: { body: '#b08d57', limb: '#6b4f2a', foot: '#d8c39a' },
-    slate: { body: '#8fa3bf', limb: '#3f5068', foot: '#c3cfe0' }
-};
-
-/**
- * Which appearance each session gets. Consecutive sessions always differ in both the scanner
- * colours and the robot body, and no (scheme, body) combination is used twice.
- */
-const SESSION_APPEARANCE = {
-    screening: { scheme: 'B', body: 'bronze' },
-    wk0: { scheme: 'A', body: 'grey' },
-    wk2: { scheme: 'B', body: 'slate' },
-    wk4: { scheme: 'A', body: 'bronze' },
-    wk24: { scheme: 'B', body: 'grey' },
-    wk28: { scheme: 'A', body: 'slate' }
-};
-
-/**
- * Resolves the colour scheme and robot body for a session.
+ * The runes are what has to change. What a participant can carry from one session to the next
+ * is the rune-to-action mapping, because that is the part they learn. The scanner colour is
+ * instructed at the start of every session rather than learned, so it cannot carry over, and
+ * varying it would only make the Pavlovian cue a different stimulus each time - which costs
+ * comparability on the measure that depends on it.
  *
- * @param {Object} settings - Task configuration settings
- * @param {string} settings.session - Session identifier
- * @returns {Object} `{colors, robot, scheme, body}`
+ * The two BACS alphabets share Latin codepoints but no glyphs, so the sessions have no visual
+ * overlap however the sets fall.
  */
-function getSessionAppearance(settings) {
-    const key = SESSION_APPEARANCE[settings.session];
-    if (!key) {
-        console.warn(`No Robot Factory appearance defined for session "${settings.session}", using wk0's.`);
-    }
-    const resolved = key || SESSION_APPEARANCE.wk0;
+const SESSION_RUNE_SETS = {
+    wk0: 'bacs1',
+    wk2: 'bacs2'
+};
 
-    return {
-        colors: COLOR_SCHEMES[resolved.scheme],
-        robot: ROBOT_BODIES[resolved.body],
-        scheme: resolved.scheme,
-        body: resolved.body
-    };
-}
+/**
+ * Colours for the scanner light, which is the Pavlovian cue - it tells the participant the
+ * stakes (win points vs avoid losing points) before they have to act, but says nothing about
+ * which action is correct. Blue is safe and red dangerous, as in the original study, in every
+ * session.
+ */
+const ROBOT_GNG_COLORS = {
+    win: { name: 'blue', scanner: '#3366ff99', outcome: '#1a3ea7' },
+    lose: { name: 'red', scanner: '#f73b6a7A', outcome: '#930a25' }
+};
 
 /**
  * Settings the scoring functions need but cannot be handed: the registry calls computeBonus
@@ -122,17 +88,25 @@ function configureRobotGNGScoring(settings) {
 }
 
 /**
- * Draws the rune alphabet and rune-to-block assignment for this participant.
+ * Resolves the rune alphabet for the session and assigns its runes to blocks.
  *
- * Which alphabet, whether each set is presented in forward or reverse order, and which set goes
- * with which block are all randomised, so any accidental structure in a particular alphabet is
- * spread across participants rather than confounded with condition.
+ * The alphabet comes from the session, so a participant never meets the same rune twice across
+ * sessions. Everything else is still randomised per participant: which of the alphabet's two
+ * sets of twelve goes to block 1 and which to block 2, and whether each set runs forwards or
+ * backwards. That spreads any accidental structure in a particular alphabet across participants
+ * rather than confounding it with condition, and it is safe to randomise because the two
+ * alphabets are disjoint however the sets fall.
  *
+ * @param {Object} settings - Task configuration settings
+ * @param {string} settings.session - Session identifier, which selects the alphabet
  * @returns {Object} `{rune_set, runes}` where runes[blockIndex][stimulusIndex] is a rune
  */
-function drawRuneAssignment() {
-    const setNames = Object.keys(RUNE_SETS);
-    const rune_set = setNames[Math.floor(Math.random() * setNames.length)];
+function drawRuneAssignment(settings) {
+    let rune_set = SESSION_RUNE_SETS[settings.session];
+    if (!rune_set) {
+        rune_set = SESSION_RUNE_SETS.wk0;
+        console.warn(`No Robot Factory rune set defined for session "${settings.session}", using wk0's (${rune_set}). Sessions are ${Object.keys(SESSION_RUNE_SETS).join(' and ')}.`);
+    }
 
     let runes_a = RUNE_SETS[rune_set].a.slice();
     let runes_b = RUNE_SETS[rune_set].b.slice();
@@ -319,10 +293,9 @@ function expandConfusingSchedule(nTrials) {
  * @param {Object} settings - Task configuration settings
  * @param {number} settings.n_blocks - How many of the loaded runsheets to use
  * @param {Object} aesthetics - Output of drawRuneAssignment()
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Array<Array<Object>>} One array of trial parameter objects per block
  */
-function buildRobotGNGBlocks(settings, aesthetics, appearance) {
+function buildRobotGNGBlocks(settings, aesthetics) {
     if (typeof robot_gng_runsheets === 'undefined') {
         console.error('Robot Factory runsheets not loaded - check the task sequence configuration.');
         return [];
@@ -367,8 +340,8 @@ function buildRobotGNGBlocks(settings, aesthetics, appearance) {
                 block.push({
                     robot_rune: aesthetics.runes[i][stimulus],
                     rune_set: aesthetics.rune_set,
-                    scanner_color: appearance.colors[valence].scanner,
-                    outcome_color: appearance.colors[valence].outcome,
+                    scanner_color: ROBOT_GNG_COLORS[valence].scanner,
+                    outcome_color: ROBOT_GNG_COLORS[valence].outcome,
                     outcome_correct: outcome_correct,
                     outcome_incorrect: outcome_incorrect,
                     correct_action: action,
@@ -455,10 +428,8 @@ function totalRobotGNGPoints() {
 
 export {
     RUNE_SETS,
-    COLOR_SCHEMES,
-    ROBOT_BODIES,
-    SESSION_APPEARANCE,
-    getSessionAppearance,
+    SESSION_RUNE_SETS,
+    ROBOT_GNG_COLORS,
     MINIBLOCK_SIZE,
     expandConfusingSchedule,
     drawRuneAssignment,

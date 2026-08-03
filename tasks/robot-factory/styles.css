@@ -50,11 +50,6 @@
     overflow: hidden;
     background: linear-gradient(0deg, #808080 0%, #606060 50%, #A0A0A0 50%, #D3D3D3 100%);
     --rf-scale: min(1200px, 160vw, 170vh);
-    /* Robot palette, overridden inline per session by the plugins so the same trial sequence
-       looks different each time the participant meets it. Defaults are the original grey. */
-    --rf-robot-body: #a9a9ad;
-    --rf-robot-limb: #555555;
-    --rf-robot-foot: #cccccc;
 }
 
 .rf-factory-wrap {
@@ -322,7 +317,7 @@
     width: 15%;
     background: radial-gradient(circle, white 15%, transparent 15%), #cc5;
     background-size: 50% 100%;
-    background-color: var(--rf-robot-body);
+    background-color: #a9a9ad;
     border-radius: calc(0.01 * var(--rf-scale)) calc(0.01 * var(--rf-scale)) calc(0.005 * var(--rf-scale)) calc(0.005 * var(--rf-scale));
     border-bottom: 4px double #666;
 }
@@ -330,7 +325,7 @@
     position: relative;
     margin: 0 auto;
     width: 15%;
-    border-top: calc(0.06 * var(--rf-scale)) solid var(--rf-robot-body);
+    border-top: calc(0.06 * var(--rf-scale)) solid #a9a9ad;
     border-left: calc(0.02 * var(--rf-scale)) solid transparent;
     border-right: calc(0.02 * var(--rf-scale)) solid transparent;
     border-radius: 8px 8px 32px 32px;
@@ -380,7 +375,7 @@
     position: absolute;
     height: calc(0.04 * var(--rf-scale));
     width: calc(0.0125 * var(--rf-scale));
-    background-color: var(--rf-robot-limb);
+    background-color: #555;
     border-radius: 0px 0px 0px 12px;
     transform: scaleY(-1) rotate(-20deg);
     top: calc(-0.06 * var(--rf-scale));
@@ -391,7 +386,7 @@
     position: absolute;
     height: calc(0.04 * var(--rf-scale));
     width: calc(0.0125 * var(--rf-scale));
-    background-color: var(--rf-robot-limb);
+    background-color: #555;
     border-radius: 0px 0px 12px 0px;
     transform: scaleY(-1) rotate(20deg);
     top: calc(-0.06 * var(--rf-scale));
@@ -403,7 +398,7 @@
     margin: 0 auto;
     height: 3%;
     width: 3%;
-    background: var(--rf-robot-foot);
+    background: #ccc;
     border: calc(0.004 * var(--rf-scale)) solid #999;
     border-radius: calc(0.05 * var(--rf-scale));
 }

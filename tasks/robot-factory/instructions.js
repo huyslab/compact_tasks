@@ -11,6 +11,7 @@
  */
 
 import { updateState } from "@utils/index.js";
+import { ROBOT_GNG_COLORS } from "./utils.js";
 
 /**
  * Wording for the go action, which differs by device: keyboard participants press SPACE,
@@ -45,11 +46,10 @@ function goWording(settings) {
  * @param {string} spec.valence - 'win' or 'lose'
  * @param {string} spec.correct_action - 'go' or 'no-go'
  * @param {Object} settings - Task configuration settings
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Object} jsPsych looping timeline
  */
-function practiceBlock(spec, settings, appearance) {
-    const colors = appearance.colors[spec.valence];
+function practiceBlock(spec, settings) {
+    const colors = ROBOT_GNG_COLORS[spec.valence];
 
     const trial = {
         type: jsPsychRobotGNG,
@@ -60,7 +60,6 @@ function practiceBlock(spec, settings, appearance) {
         outcome_correct: spec.valence === 'win' ? '+10' : '-1',
         outcome_incorrect: spec.valence === 'win' ? '+1' : '-10',
         correct_action: spec.correct_action,
-        robot_palette: appearance.robot,
         go_button_label: settings.go_button_label,
         animation_duration: settings.animation_duration,
         trial_duration: settings.trial_duration,
@@ -119,13 +118,12 @@ const PRACTICE_ROBOTS = [
  * number of failures is recorded so it can be used to screen the data later.
  *
  * @param {Object} settings - Task configuration settings
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Object} jsPsych looping timeline
  */
-function comprehensionCheck(settings, appearance) {
+function comprehensionCheck(settings) {
     const go = goWording(settings);
-    const win = appearance.colors.win;
-    const lose = appearance.colors.lose;
+    const win = ROBOT_GNG_COLORS.win;
+    const lose = ROBOT_GNG_COLORS.lose;
     const failField = `${settings.task_name}_instruction_fail`;
 
     const recapPages = {
@@ -141,7 +139,6 @@ function comprehensionCheck(settings, appearance) {
             '#FFFFFF00', '#FFFFFF00', win.scanner, lose.scanner, '#FFFFFF00'
         ],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction_recap` }
     };
 
@@ -210,13 +207,12 @@ function comprehensionCheck(settings, appearance) {
  * comprehension check.
  *
  * @param {Object} settings - Task configuration settings
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Array} jsPsych timeline entries
  */
-export function robotGNGInstructions(settings, appearance) {
+export function robotGNGInstructions(settings) {
     const go = goWording(settings);
-    const win = appearance.colors.win;
-    const lose = appearance.colors.lose;
+    const win = ROBOT_GNG_COLORS.win;
+    const lose = ROBOT_GNG_COLORS.lose;
 
     const instructions_01 = {
         type: jsPsychRobotInstructions,
@@ -239,7 +235,6 @@ export function robotGNGInstructions(settings, appearance) {
             '#FFFFFF00', win.scanner, win.scanner, win.scanner
         ],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction` },
         on_start: () => { updateState(`${settings.task_name}_instructions_start`); }
     };
@@ -252,7 +247,6 @@ export function robotGNGInstructions(settings, appearance) {
         ],
         scanner_colors: [win.scanner, win.scanner],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction` }
     };
 
@@ -264,7 +258,6 @@ export function robotGNGInstructions(settings, appearance) {
         ],
         scanner_colors: [lose.scanner, lose.scanner],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction` }
     };
 
@@ -276,7 +269,6 @@ export function robotGNGInstructions(settings, appearance) {
         ],
         scanner_colors: [lose.scanner, lose.scanner],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction` }
     };
 
@@ -291,7 +283,6 @@ export function robotGNGInstructions(settings, appearance) {
             "Next, we will ask you some questions about the task."
         ],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_instruction` }
     };
 
@@ -309,15 +300,15 @@ export function robotGNGInstructions(settings, appearance) {
     return [
         initCounters,
         instructions_01,
-        practiceBlock(PRACTICE_ROBOTS[0], settings, appearance),
+        practiceBlock(PRACTICE_ROBOTS[0], settings),
         instructions_02,
-        practiceBlock(PRACTICE_ROBOTS[1], settings, appearance),
+        practiceBlock(PRACTICE_ROBOTS[1], settings),
         instructions_03,
-        practiceBlock(PRACTICE_ROBOTS[2], settings, appearance),
+        practiceBlock(PRACTICE_ROBOTS[2], settings),
         instructions_04,
-        practiceBlock(PRACTICE_ROBOTS[3], settings, appearance),
+        practiceBlock(PRACTICE_ROBOTS[3], settings),
         instructions_05,
-        comprehensionCheck(settings, appearance)
+        comprehensionCheck(settings)
     ];
 }
 
@@ -327,10 +318,9 @@ export function robotGNGInstructions(settings, appearance) {
  * @param {number} nBlocks - Total number of blocks in the task
  * @param {number} nTrials - Number of trials in the block about to start
  * @param {Object} settings - Task configuration settings
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Object} jsPsych trial
  */
-export function blockBreak(blockNumber, nBlocks, nTrials, settings, appearance) {
+export function blockBreak(blockNumber, nBlocks, nTrials, settings) {
     const minutes = Math.max(1, Math.round(
         nTrials * (settings.animation_duration + settings.trial_duration + settings.feedback_duration) / 60000
     ));
@@ -344,7 +334,6 @@ export function blockBreak(blockNumber, nBlocks, nTrials, settings, appearance) 
             `Get ready to begin <b>block ${blockNumber} of ${nBlocks}</b>.<br>It will take about ${minutes} minutes.`
         ],
         rune_set: settings.practice_rune_set,
-        robot_palette: appearance.robot,
         data: { trialphase: `${settings.task_name}_block_break` },
         on_start: () => { updateState(`${settings.task_name}_block_${blockNumber}_ready`); }
     };

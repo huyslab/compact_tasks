@@ -1,15 +1,6 @@
 var jsPsychRobotInstructions = (function (jspsych) {
     "use strict";
 
-    /** See the note on the copy in plugin-robot-gng.js. */
-    function robotPaletteStyle(palette) {
-        if (!palette) return '';
-        return ' style="' +
-            '--rf-robot-body: ' + palette.body + ';' +
-            '--rf-robot-limb: ' + palette.limb + ';' +
-            '--rf-robot-foot: ' + palette.foot + ';"';
-    }
-
     const info = {
         name: "robot-instructions",
         version: "0.1.0",
@@ -36,11 +27,6 @@ var jsPsychRobotInstructions = (function (jspsych) {
             rune_set: {
                 type: jspsych.ParameterType.STRING,
                 default: "elianto"
-            },
-            /** Robot palette for this session: `{body, limb, foot}` CSS colours */
-            robot_palette: {
-                type: jspsych.ParameterType.OBJECT,
-                default: null
             },
             /** Key that advances a page */
             key_forward: {
@@ -196,7 +182,7 @@ var jsPsychRobotInstructions = (function (jspsych) {
         create_stimulus(trial) {
             // rf-static freezes the conveyor and stops the rune fading in: nothing is arriving
             // down the line while the participant reads.
-            var html = '<div class="rf-scene rf-static"' + robotPaletteStyle(trial.robot_palette) + '><div class="rf-factory-wrap">';
+            var html = '<div class="rf-scene rf-static"><div class="rf-factory-wrap">';
 
             html += '<div class="rf-machine-back"></div>';
             html += '<div class="rf-conveyor"></div>';

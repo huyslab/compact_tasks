@@ -230,17 +230,12 @@ export const TaskRegistry = {
       session: 'wk0',
       preferredOrientation: "landscape"
     },
-    // Every session runs the identical trial sequence and the identical schedule of confusing
-    // feedback; what changes between sessions is the colour scheme, the robot body and the runes
-    // (see SESSION_APPEARANCE in the task's utils.js). All keys therefore point at one file -
-    // they exist so that whatever `sequence` a module passes still resolves.
+    // The task has two session variants, and both run the identical trial sequence and schedule
+    // of confusing feedback; what differs is the rune alphabet (see SESSION_RUNE_SETS in the
+    // task's utils.js). Both keys therefore point at the one sequence file.
     sequences: {
-        screening: '@tasks/robot-factory/sequences/trial_sequence.js',
         wk0: '@tasks/robot-factory/sequences/trial_sequence.js',
         wk2: '@tasks/robot-factory/sequences/trial_sequence.js',
-        wk4: '@tasks/robot-factory/sequences/trial_sequence.js',
-        wk24: '@tasks/robot-factory/sequences/trial_sequence.js',
-        wk28: '@tasks/robot-factory/sequences/trial_sequence.js',
     },
     requirements: {
       css: ['@tasks/robot-factory/styles.css'],
@@ -263,8 +258,8 @@ export const TaskRegistry = {
         max_instruction_fails: "Attempts at the comprehension check after which the participant continues regardless. Failures are recorded in `<task_name>_instruction_fail`. Default is 3.",
         points_to_pounds: "Pounds per task point, used when folding this task into a module's shared bonus pool. Default is 0.01 (a point is a penny), which gives the task a smaller share of the pool than the money-denominated tasks; raise it to weight the task more heavily.",
         save_every_n_trials: "How often to push data to REDCap, in trials. Default is 40.",
-        sequence: "The key for the sequence file to load. Every key resolves to the same file - the trial sequence does not vary by session - so this only needs to be a key the registry knows. Default is 'wk0'.",
-        session: "Session identifier. Selects the scanner colour scheme and robot body (see SESSION_APPEARANCE in the task's utils.js), which is what stops one session's learning carrying over into the next, since the trial sequence itself is identical every time. Default is 'wk0'.",
+        sequence: "The key for the sequence file to load - 'wk0' or 'wk2'. Both resolve to the same file, since the trial sequence does not vary by session. Default is 'wk0'.",
+        session: "Which of the two session variants to run: 'wk0' or 'wk2'. Selects the rune alphabet (wk0 uses BACS1, wk2 uses BACS2 - see SESSION_RUNE_SETS in the task's utils.js). The runes are the only thing that differs, because the rune-to-action mapping is the part a participant learns and could otherwise carry into the next session; the scanner colours are instructed each time, so they stay the same. Default is 'wk0'.",
         preferredOrientation: "Preferred device orientation on phones ('portrait' or 'landscape'). On a phone held in the other orientation, a 'please rotate' overlay blocks the task until it is rotated; tablets and desktop are exempt. Default is 'landscape', since the factory scene is wider than it is tall."
     }
   },

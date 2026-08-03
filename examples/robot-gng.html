@@ -168,9 +168,9 @@
         window.participantID = urlParams.get('participant_id') || '';
         window.simulating = window.participantID.includes("simulate") || false;
 
-        // Session picks the colour scheme and robot body; n_blocks shortens the run. Both are
-        // here so the session appearances and the short version can be eyeballed without
-        // editing the file - the task itself takes them from the registry.
+        // Session picks the rune alphabet - 'wk0' (BACS1) or 'wk2' (BACS2); n_blocks shortens
+        // the run. Both are here so the two session variants and the short version can be
+        // eyeballed without editing the file - the task itself takes them from the registry.
         const session = urlParams.get('session') || 'wk0';
         const nBlocks = parseInt(urlParams.get('n_blocks'), 10);
         const skipInstructions = urlParams.get('skip_instructions') === '1';

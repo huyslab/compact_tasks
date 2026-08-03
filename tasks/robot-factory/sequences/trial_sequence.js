@@ -35,8 +35,8 @@
  *    Miniblocks align with block boundaries (12 miniblocks per 120-trial block), so a task
  *    configured for one block uses the first 12 entries and inherits the same balance.
  *
- * The same sequence is used in every session; what changes between sessions is the colour
- * scheme and the runes (see SESSION_APPEARANCE in utils.js), so nothing carries over.
+ * The same sequence is used in both sessions; what changes between them is the rune alphabet
+ * (see SESSION_RUNE_SETS in utils.js), so nothing a participant learned can carry over.
  *
  * Loaded as a plain script by the API's sequence loader, so it declares globals rather than
  * exporting. Declared with var so a module that runs the task twice does not throw on

@@ -6,14 +6,12 @@ An orthogonalised go/no-go task, ported from Sam Zorowitz's [RobotFactory](https
 
 Two factors are crossed, which is the point of the task:
 
-| Robot type | Valence | Action that pays | Outcomes |
+| Robot type | Valence (scanner colour) | Action that pays | Outcomes |
 | --- | --- | --- | --- |
-| 1 | win | go | +10 correct / +1 incorrect |
-| 2 | win | no-go | +10 correct / +1 incorrect |
-| 3 | lose | no-go | −1 correct / −10 incorrect |
-| 4 | lose | go | −1 correct / −10 incorrect |
-
-Valence is signalled by the scanner light colour, which differs by session — see [Sessions](#sessions).
+| 1 | win (blue) | go | +10 correct / +1 incorrect |
+| 2 | win (blue) | no-go | +10 correct / +1 incorrect |
+| 3 | lose (red) | no-go | −1 correct / −10 incorrect |
+| 4 | lose (red) | go | −1 correct / −10 incorrect |
 
 The **scanner light colour** signals valence before the participant acts, and says nothing about which action is correct — it is a pure Pavlovian cue. The **rune on the robot's chestplate** signals which action pays, and has to be learned. Because valence and required action are crossed, the Pavlovian bias (approach when winning, freeze when avoiding loss) shows up as the interaction: go-to-avoid-losing and no-go-to-win are the hard cells.
 
@@ -76,25 +74,22 @@ The three plugin scripts are loaded by `examples/robot-gng.html`. The task is re
 
 ## Sessions
 
-**Every session runs the identical trial sequence and the identical confusing-feedback schedule.** All six `sequences` keys in the registry point at the same file; they exist only so that whatever `sequence` a module passes still resolves. What changes between sessions is the surface appearance, which is what stops one session's learning transferring to the next:
+The task has **two session variants, `wk0` and `wk2`**, and they run the identical trial sequence, the identical schedule of confusing feedback and the identical colours. The only thing that differs is the **rune alphabet**:
 
-| Session | Scanner colours (safe / dangerous) | Robot body |
+| | block 1 | block 2 |
 | --- | --- | --- |
-| screening | purple / amber | bronze |
-| wk0 | blue / red | grey |
-| wk2 | purple / amber | slate |
-| wk4 | blue / red | bronze |
-| wk24 | purple / amber | grey |
-| wk28 | blue / red | slate |
+| **wk0** — BACS1 | `B Z J R V E T F A C L Q` | `Y H P M U S K D O I G N` |
+| **wk2** — BACS2serif | `J W X Z G O C E H Q T Y` | `M B K V R P L S U A F N` |
 
-Consecutive sessions always differ in both, and no (scheme, body) pair is used twice. The runes change too — each participant is given one of three alphabets (Elianto, BACS1, BACS2) split into two sets of twelve, drawn afresh each session, so no rune is reused across blocks or sessions. `SESSION_APPEARANCE` in `utils.js` holds the mapping, and each trial records `color_scheme` and `robot_body` so analysis can check a participant really did meet different colours each time.
+Characters are typed as Latin letters but render as abstract shapes through the rune font. The two fonts share codepoints but no glyphs, so the sessions have **no visual overlap** — and within a session the two 12-rune sets are disjoint, so no rune repeats across blocks either. Which set goes to block 1 vs block 2, and the order within each set, stay randomised per participant; that is safe precisely because the alphabets are disjoint however the sets fall.
 
-Two constraints shaped the colour choices:
+The runes are the right thing to vary, and the only thing that needs to. What a participant can carry from one session to the next is the **rune → action mapping**, because that is the part they learn. The **scanner colour → valence mapping is instructed** at the start of every session rather than learned, so it cannot carry over; varying it would only make the Pavlovian cue a different stimulus each time, which costs comparability on the measure that depends on it. The robots are always grey for the same reason — a decorative change that addresses nothing.
 
-- **Both pairs separate mainly along the blue-to-warm axis**, the axis preserved under common red-green colour vision deficiencies. The scanner colour *is* the Pavlovian cue; a pair a participant cannot tell apart would remove it entirely.
-- **The cool colour is the safe one in both schemes.** Inverting that between sessions would reduce carryover more strongly, but it would also make one session systematically harder for everyone — a session effect, which in a longitudinal battery confounds exactly the change over time the study is measuring.
+`SESSION_RUNE_SETS` in `utils.js` holds the mapping, and the plugin writes `rune_set` (`bacs1`/`bacs2`) on every trial, so which variant a data row came from is already recorded. An unrecognised `session` warns and falls back to `wk0`'s alphabet.
 
-The original study shipped six counterbalanced runsheets used in fixed pairs; this port uses the `s00`/`s03` pair for all sessions. If a study ever does need genuinely distinct orders, the other four are in the upstream repo at `app/static/js/pit-runsheets.js`.
+**Elianto is not used in the main task.** It is a Latin display font whose glyphs stay recognisable as letters, which would let participants verbally label and rehearse the cues; the two BACS alphabets (Brussels Artificial Character Set) are built to be letter-like but non-nameable. Elianto remains the `practice_rune_set`, where the four practice robots wear the digits `1`–`4` and being easy to tell apart is the point.
+
+The original study shipped six counterbalanced runsheets used in fixed pairs; this port uses the `s00`/`s03` pair. If a study ever needs genuinely distinct orders, the other four are in the upstream repo at `app/static/js/pit-runsheets.js`.
 
 ## Bonus
 
@@ -113,7 +108,7 @@ State is written per trial (`robot_gng_block_<b>_trial_<t>`), so an interrupted 
 - Every CSS class is prefixed `rf-`; the original's bare `.robot`, `.torso` and especially `.instructions` would collide with the rest of the battery.
 - Orbitron (the score readout font) was loaded from Google Fonts; it now falls back to a local monospace stack, since the task runs inside a study iframe.
 - Confusing feedback is a fixed, balanced schedule rather than an independent 20% draw per trial, and the quartet ordering is constrained so each robot type meets exactly the same number of confusing trials. See above.
-- The colour scheme and robot body vary by session, since every session runs the same sequence.
+- The rune alphabet is chosen by session rather than drawn at random per participant, so the two sessions share no stimuli. Elianto is dropped from the main task because its glyphs are nameable letters.
 - Failing the practice or comprehension check no longer ends the experiment. Attempts are capped and recorded (`<task_name>_practice_capped`, `<task_name>_instruction_fail`) and the participant continues, matching how the rest of the battery treats RELMED participants.
 
 ## Attributions

@@ -19,7 +19,6 @@ import {
 
 import {
     drawRuneAssignment,
-    getSessionAppearance,
     buildRobotGNGBlocks,
     applyRobotGNGResumption,
     totalRobotGNGPoints,
@@ -61,10 +60,9 @@ function preloadRuneFonts(settings) {
  *
  * @param {Array<Object>} block - Trial parameters for this block, from buildRobotGNGBlocks
  * @param {Object} settings - Task configuration settings
- * @param {Object} appearance - Output of getSessionAppearance()
  * @returns {Object} jsPsych timeline node
  */
-function createBlockTimeline(block, settings, appearance) {
+function createBlockTimeline(block, settings) {
     return {
         timeline: [
             kickOut(settings),   // Exclude participants who have collected too many warnings
@@ -78,17 +76,12 @@ function createBlockTimeline(block, settings, appearance) {
                 outcome_correct: jsPsych.timelineVariable('outcome_correct'),
                 outcome_incorrect: jsPsych.timelineVariable('outcome_incorrect'),
                 correct_action: jsPsych.timelineVariable('correct_action'),
-                robot_palette: appearance.robot,
                 go_button_label: settings.go_button_label,
                 animation_duration: settings.animation_duration,
                 trial_duration: settings.trial_duration,
                 feedback_duration: settings.feedback_duration,
                 data: {
                     trialphase: settings.task_name,
-                    // Which session appearance was used, so analysis can check that a
-                    // participant really did meet different colours each session
-                    color_scheme: appearance.scheme,
-                    robot_body: appearance.body,
                     block: jsPsych.timelineVariable('block'),
                     trial: jsPsych.timelineVariable('trial'),
                     miniblock: jsPsych.timelineVariable('miniblock'),
@@ -133,28 +126,27 @@ function createBlockTimeline(block, settings, appearance) {
 function createRobotGNGTimeline(settings) {
     configureRobotGNGScoring(settings);
 
-    // Rune alphabet and block assignment are drawn per participant; the colour scheme and robot
-    // body come from the session. Both have to be settled before the practice or the main blocks
-    // are built, since the practice robots wear the session's colours too.
-    const aesthetics = drawRuneAssignment();
-    const appearance = getSessionAppearance(settings);
+    // The rune alphabet comes from the session and the block assignment is drawn per
+    // participant; both have to be settled before the main blocks are built. The plugin records
+    // rune_set on every trial, which is what marks which session variant a row came from.
+    const aesthetics = drawRuneAssignment(settings);
 
     let procedure = [preloadRuneFonts(settings)];
 
     if (settings.include_instructions) {
-        procedure = procedure.concat(robotGNGInstructions(settings, appearance));
+        procedure = procedure.concat(robotGNGInstructions(settings));
     }
 
     const blocks = applyRobotGNGResumption(
-        buildRobotGNGBlocks(settings, aesthetics, appearance),
+        buildRobotGNGBlocks(settings, aesthetics),
         settings.task_name
     );
 
     // Blocks are numbered against the full task, not the (possibly shortened) resumed run, so a
     // participant who comes back part way through is not told they are on "block 2 of 1"
     blocks.forEach((block) => {
-        procedure.push(blockBreak(block[0].block, settings.n_blocks, block.length, settings, appearance));
-        procedure.push(createBlockTimeline(block, settings, appearance));
+        procedure.push(blockBreak(block[0].block, settings.n_blocks, block.length, settings));
+        procedure.push(createBlockTimeline(block, settings));
     });
 
     procedure.push({

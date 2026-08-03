@@ -1,20 +1,6 @@
 var jsPsychRobotGNG = (function (jspsych) {
     "use strict";
 
-    /**
-     * Turns a `{body, limb, foot}` palette into the inline custom properties styles.css reads.
-     * Returns an empty string for a missing palette, which leaves the stylesheet's grey default.
-     * Duplicated in plugin-robot-instructions.js: these files are plain scripts with no shared
-     * module to hang it off, and a global would be worse than six lines twice.
-     */
-    function robotPaletteStyle(palette) {
-        if (!palette) return '';
-        return ' style="' +
-            '--rf-robot-body: ' + palette.body + ';' +
-            '--rf-robot-limb: ' + palette.limb + ';' +
-            '--rf-robot-foot: ' + palette.foot + ';"';
-    }
-
     const info = {
         name: "robot-gng",
         version: "0.1.0",
@@ -38,11 +24,6 @@ var jsPsychRobotGNG = (function (jspsych) {
             outcome_color: {
                 type: jspsych.ParameterType.STRING,
                 default: "#000000"
-            },
-            /** Robot palette for this session: `{body, limb, foot}` CSS colours */
-            robot_palette: {
-                type: jspsych.ParameterType.OBJECT,
-                default: null
             },
             /** Outcome shown when the correct action is taken */
             outcome_correct: {
@@ -407,7 +388,7 @@ var jsPsychRobotGNG = (function (jspsych) {
                 '}' +
                 '</style>';
 
-            var html = css + '<div class="rf-scene"' + robotPaletteStyle(trial.robot_palette) + '><div class="rf-factory-wrap">';
+            var html = css + '<div class="rf-scene"><div class="rf-factory-wrap">';
 
             // Factory machine parts (back)
             html += '<div class="rf-machine-back"></div>';
