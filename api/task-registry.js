@@ -29,7 +29,7 @@ export const TaskRegistry = {
         session: 'wk0'
     },
     sequences: {
-        screening: '@tasks/card-choosing/sequences/PILT/trial1_screening.js',
+        practice: '@tasks/card-choosing/sequences/PILT/trial1_screening.js', // RELMED trial 1's screening sequence
         wk0: '@tasks/card-choosing/sequences/PILT/trial1_wk0.js',
         wk2: '@tasks/card-choosing/sequences/PILT/trial1_wk2.js',
         wk4: '@tasks/card-choosing/sequences/PILT/trial1_wk4.js',
@@ -186,7 +186,7 @@ export const TaskRegistry = {
       preferredOrientation: "landscape"
     },
     sequences: {
-        screening: '@tasks/reversal/sequences/trial1_screening.js',
+        practice: '@tasks/reversal/sequences/trial1_screening.js', // RELMED trial 1's screening sequence
         wk0: '@tasks/reversal/sequences/trial1_wk0.js',
         wk2: '@tasks/reversal/sequences/trial1_wk2.js',
         wk4: '@tasks/reversal/sequences/trial1_wk4.js',
@@ -230,12 +230,15 @@ export const TaskRegistry = {
       session: 'wk0',
       preferredOrientation: "landscape"
     },
-    // The task has two session variants, and both run the identical trial sequence and schedule
-    // of confusing feedback; what differs is the rune alphabet (see SESSION_RUNE_SETS in the
-    // task's utils.js). Both keys therefore point at the one sequence file.
+    // The two study sessions run the identical trial sequence and schedule of confusing
+    // feedback; what differs is the rune alphabet (see SESSION_RUNE_SETS in the task's
+    // utils.js), so both keys point at the one sequence file. The practice session has its own,
+    // short and easy sequence.
     sequences: {
         wk0: '@tasks/robot-factory/sequences/trial_sequence.js',
         wk2: '@tasks/robot-factory/sequences/trial_sequence.js',
+        // Short, easy version: 40 trials, 4 runes, no misleading feedback
+        practice: '@tasks/robot-factory/sequences/practice_sequence.js',
     },
     requirements: {
       css: ['@tasks/robot-factory/styles.css'],

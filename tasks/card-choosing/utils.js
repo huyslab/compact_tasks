@@ -455,7 +455,7 @@ function interBlockStimulus(settings){
     let txt = ``
 
     // Add text and tallies for early stop
-    if (window.skipThisBlock && (settings.session ? settings.session !== "screening" : true)){
+    if (window.skipThisBlock && (settings.session ? settings.session !== "practice" : true)){
         
         txt += `<p>You've found the better ${n_groups > 1 ? "cards" : "card"}.</p><p>You will skip the remaining turns and `;
         
@@ -470,7 +470,7 @@ function interBlockStimulus(settings){
        
         
         // Add rest to outcomes
-        if (window.task !== "screening"){
+        if (settings.session !== "practice"){
             Object.keys(last_trial.select('rest').values[0]).forEach(key => {
                 chosen_outcomes[key] += last_trial.select('rest').values[0][key];
             });
@@ -531,7 +531,7 @@ function buildCardChoosingTask(structure, insert_msg = true, settings = {task_na
         ];
 
         // Add pre-block instructions for numbered blocks
-        if (isValidNumber(block_number) & settings.task_name === "pilt" && (settings.session !== "screening")){
+        if (isValidNumber(block_number) & settings.task_name === "pilt" && (settings.session !== "practice")){
             block.push(
                 createPressBothTrial(
                     `

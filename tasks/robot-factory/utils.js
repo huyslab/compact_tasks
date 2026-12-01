@@ -50,7 +50,11 @@ const RUNE_SETS = {
  */
 const SESSION_RUNE_SETS = {
     wk0: 'bacs1',
-    wk2: 'bacs2'
+    wk2: 'bacs2',
+    // The practice session (sequences/practice_sequence.js) uses an alphabet the study sessions
+    // never do, so nothing learned in practice carries into them. Its runes stay recognisable as
+    // letters, which suits a short, easy introduction.
+    practice: 'elianto'
 };
 
 /**
@@ -304,6 +308,9 @@ function expandConfusingSchedule(nTrials) {
             flat.push(p === first || p === second ? 1 : 0);
         }
     });
+
+    // An empty schedule is deliberate (the practice sequence): no trial is confusing.
+    if (robot_gng_confusing_schedule.length === 0) return new Array(nTrials).fill(0);
 
     if (flat.length < nTrials) {
         // Better to run the tail with honest feedback than to silently wrap the schedule and

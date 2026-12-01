@@ -5,7 +5,7 @@
  * This module contains standardized messages and instructions displayed to participants
  * during different phases of the RELMED experiment sessions. It includes:
  * 
- * - Start and end messages for different session types (full_battery, screening)
+ * - Start and end messages for different session types (full_battery, practice)
  * - Formatted warning messages for response timeouts
  * - Dynamic content based on session settings (e.g., week 0 vs other weeks)
  * 
@@ -56,18 +56,20 @@ export const messages = {
             show_clickable_nav: false
         }
     },
-    screening: {
+    // The CoMPACT practice session (module "practice"): a short try-out of the tasks before
+    // someone decides whether to take part. Wording is for the study's ethics review.
+    practice: {
         start_message: [
-            `<p><b>Welcome to the first RELMED training session!</b></p>
-            <p>Over the next twenty minutes, you will try out the main tasks comprising the home assessments in the RELMED study.
-            <p>You will start by playing a few simple trial-and-error learning games. Your goal in each game is to win as many coins as possible.</p>
+            `<p><b>Welcome to the CoMPACT practice session!</b></p>
+            <p>Over the next fifteen minutes or so, you will try out the games used in the CoMPACT study. Nothing you do here is part of the study.</p>
+            <p>You will play a few simple trial-and-error learning games. Your goal in each game is to win as many coins or points as possible.</p>
             <p>The games may feel a bit fast-paced because we're interested in your quick, intuitive decisions. Since they're designed around learning from experience, making mistakes is completely expected. Over time, you'll figure out better choices and improve your performance.</p>
             `,
             `
             <p>If at some point you are taking too long to respond, you might see a message like this:</p><br>
             ${formatted_warning_msg}
             <br><p>It is perfectly natural to take a bit longer when you are learning something new. However, if you see this message a few times, it may be a sign that you are overthinking your choices.</p>
-            <p>If at any point you feel like you need some assistance, you can find our contact details by pressing the question mark in the top right corner. We are happy to help.</p>`
+            <p>If you need help at any point, you can contact the study team using the details on the study website.</p>`
         ],
         end_message:  {
             message: 
