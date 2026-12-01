@@ -1,10 +1,11 @@
 /**
  * Robot Factory go/no-go instructions
  *
- * The instruction sequence alternates explanation with practice: the participant is told about
- * one robot type, practises it until they act correctly three times running, and only then
- * hears about the next. A comprehension check closes the sequence, and failing it sends the
- * participant back through a recap.
+ * The instruction sequence introduces the four practice robots one at a time, each with its
+ * explanation and one go, then mixes all four in random order until the participant gets
+ * `practice_streak` (5) right in a row, with at most `max_practice_trials` (50) practice trials
+ * in all. A comprehension check closes the sequence, and failing it sends the participant back
+ * through a recap.
  *
  * Ported from Sam Zorowitz's RobotFactory (study02-jspsych, app/static/js/pit-instructions.js),
  * with touchscreen wording and this battery's instruction-failure handling.
@@ -33,70 +34,102 @@ function goWording(settings) {
 }
 
 /**
- * Builds one practice trial plus the loop that repeats it until performance is convincing.
+ * One practice trial for a robot, with the trial parameters that depend on the robot.
  *
- * The participant has to get the last three attempts right, and take at least `min_practice`
- * attempts, before moving on. Attempts are capped so someone who cannot find the contingency
- * is not trapped here - unlike the original, which ended the experiment at that point, this
- * records the cap and lets them continue into the task.
- *
- * @param {Object} spec - Practice robot definition
- * @param {number} spec.id - Practice robot number, used to separate the data
- * @param {string} spec.rune - Rune to show on the chestplate
- * @param {string} spec.valence - 'win' or 'lose'
- * @param {string} spec.correct_action - 'go' or 'no-go'
+ * @param {Object} spec - Practice robot definition (see PRACTICE_ROBOTS)
  * @param {Object} settings - Task configuration settings
- * @returns {Object} jsPsych looping timeline
+ * @param {string} phase - 'intro' (the robot's introduction) or 'mixed' (the mixed block)
+ * @returns {Object} Trial parameters for jsPsychRobotGNG
  */
-function practiceBlock(spec, settings) {
+function practiceParams(spec, settings, phase) {
     const colors = ROBOT_GNG_COLORS[spec.valence];
-
-    const trial = {
-        type: jsPsychRobotGNG,
+    return {
         robot_rune: spec.rune,
-        rune_set: settings.practice_rune_set,
         scanner_color: colors.scanner,
         outcome_color: colors.outcome,
         outcome_correct: spec.valence === 'win' ? '+10' : '-1',
         outcome_incorrect: spec.valence === 'win' ? '+1' : '-10',
         correct_action: spec.correct_action,
-        go_button_label: settings.go_button_label,
-        animation_duration: settings.animation_duration,
-        trial_duration: settings.trial_duration,
-        feedback_duration: settings.feedback_duration,
         data: {
             trialphase: `${settings.task_name}_practice`,
             practice: spec.id,
+            practice_phase: phase,
             block: 0
         }
     };
+}
 
-    let attempts = 0;
+function practiceTrialBase(settings) {
+    return {
+        type: jsPsychRobotGNG,
+        rune_set: settings.practice_rune_set,
+        go_button_label: settings.go_button_label,
+        animation_duration: settings.animation_duration,
+        trial_duration: settings.trial_duration,
+        feedback_duration: settings.feedback_duration
+    };
+}
+
+/**
+ * A robot's introduction: one go, straight after the page that explains it.
+ */
+function practiceIntro(spec, settings) {
+    return { ...practiceTrialBase(settings), ...practiceParams(spec, settings, 'intro') };
+}
+
+/**
+ * The mixed practice block: all four practice robots in random order (shuffled afresh every
+ * four trials), repeating until the last `practice_streak` mixed trials were all correct. It
+ * stops anyway once the practice has run `max_practice_trials` trials in all (the
+ * introductions included), recording `<task_name>_practice_capped`, so someone who cannot
+ * find the contingencies is not trapped here. (The original instead ended the experiment
+ * after 60 practice trials.)
+ */
+function mixedPractice(settings) {
+    let bag = [];
+    const nextRobot = () => {
+        if (bag.length === 0) {
+            bag = PRACTICE_ROBOTS.slice();
+            for (let i = bag.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [bag[i], bag[j]] = [bag[j], bag[i]];
+            }
+        }
+        return bag.pop();
+    };
+
+    // The robot is drawn just before each trial; the trial reads it through functions, which
+    // jsPsych evaluates when the trial starts.
+    let current = PRACTICE_ROBOTS[0];
+    const draw = {
+        type: jsPsychCallFunction,
+        func: () => { current = nextRobot(); },
+        data: { trialphase: `${settings.task_name}_practice_draw` }
+    };
+    const param = (key) => () => practiceParams(current, settings, 'mixed')[key];
+    const trial = {
+        ...practiceTrialBase(settings),
+        robot_rune: param('robot_rune'),
+        scanner_color: param('scanner_color'),
+        outcome_color: param('outcome_color'),
+        outcome_correct: param('outcome_correct'),
+        outcome_incorrect: param('outcome_incorrect'),
+        correct_action: param('correct_action'),
+        data: { trialphase: `${settings.task_name}_practice`, practice_phase: 'mixed', block: 0 },
+        on_finish: (data) => { data.practice = current.id; }
+    };
 
     return {
-        timeline: [trial],
-        on_timeline_start: () => {
-            attempts = 0;
-            updateState(`${settings.task_name}_practice_${spec.id}_start`, false);
-        },
+        timeline: [draw, trial],
         loop_function: () => {
-            attempts++;
-
-            const accuracies = jsPsych.data.get()
-                .filter({ practice: spec.id })
-                .select('accuracy').values;
-
-            if (attempts >= settings.max_practice_attempts) {
-                jsPsych.data.addProperties({
-                    [`${settings.task_name}_practice_capped`]: true
-                });
+            const practice = jsPsych.data.get().filter({ trialphase: `${settings.task_name}_practice` });
+            if (practice.count() >= settings.max_practice_trials) {
+                jsPsych.data.addProperties({ [`${settings.task_name}_practice_capped`]: true });
                 return false;
             }
-
-            if (accuracies.length < settings.min_practice_attempts) return true;
-
-            const lastThree = accuracies.slice(-3);
-            return !(lastThree.length === 3 && lastThree.every(Boolean));
+            const recent = practice.filter({ practice_phase: 'mixed' }).select('accuracy').values
+                .slice(-settings.practice_streak);
+            return !(recent.length === settings.practice_streak && recent.every(Boolean));
         }
     };
 }
@@ -207,8 +240,8 @@ function comprehensionCheck(settings) {
 }
 
 /**
- * Builds the full instruction sequence: explanation, four practice robots, recap, and the
- * comprehension check.
+ * Builds the full instruction sequence: explanation and one go with each of the four practice
+ * robots, a mixed practice block, a recap, and the comprehension check.
  *
  * @param {Object} settings - Task configuration settings
  * @returns {Array} jsPsych timeline entries
@@ -276,6 +309,16 @@ export function robotGNGInstructions(settings) {
         data: { trialphase: `${settings.task_name}_instruction` }
     };
 
+    const instructions_mixed = {
+        type: jsPsychRobotInstructions,
+        pages: [
+            "Now let's practise with all four robots together.<br>They will come in a random order.",
+            `For each robot, decide whether to repair it (${go.repair}) or ignore it (${go.ignore}).<br>The practice ends when you get ${settings.practice_streak} right in a row.`
+        ],
+        rune_set: settings.practice_rune_set,
+        data: { trialphase: `${settings.task_name}_instruction` }
+    };
+
     const instructions_05 = {
         type: jsPsychRobotInstructions,
         pages: [
@@ -307,13 +350,15 @@ export function robotGNGInstructions(settings) {
     return [
         initCounters,
         instructions_01,
-        practiceBlock(PRACTICE_ROBOTS[0], settings),
+        practiceIntro(PRACTICE_ROBOTS[0], settings),
         instructions_02,
-        practiceBlock(PRACTICE_ROBOTS[1], settings),
+        practiceIntro(PRACTICE_ROBOTS[1], settings),
         instructions_03,
-        practiceBlock(PRACTICE_ROBOTS[2], settings),
+        practiceIntro(PRACTICE_ROBOTS[2], settings),
         instructions_04,
-        practiceBlock(PRACTICE_ROBOTS[3], settings),
+        practiceIntro(PRACTICE_ROBOTS[3], settings),
+        instructions_mixed,
+        mixedPractice(settings),
         instructions_05,
         comprehensionCheck(settings)
     ];

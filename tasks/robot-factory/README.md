@@ -42,7 +42,7 @@ Everything not pinned by that constraint — the order of the non-confusing tria
 
 1. **Font preload** — the three rune fonts, warmed before any rune is drawn.
 2. **Instructions** — ten pages introducing the factory, the scanner and the two valences, drawn inside the factory scene so the participant sees the robot they are reading about.
-3. **Four practice robots**, one per cell of the design, each looping until the participant gets three attempts in a row right (minimum `min_practice_attempts`, capped at `max_practice_attempts`).
+3. **Four practice robots**, one per cell of the design, each introduced with one go; then a **mixed practice block** of all four in random order until `practice_streak` (5) are right in a row, with at most `max_practice_trials` (50) practice trials in all.
 4. **Comprehension check** — five questions; failing sends the participant through a recap and re-asks, up to `max_instruction_fails` times.
 5. **Blocks** — `n_blocks` blocks of 120 trials, from the runsheets in the loaded sequence, with a break screen before each.
 6. **Finish screen** showing points earned.
@@ -113,6 +113,7 @@ The end-of-task points readout counts the current sitting only.
 - Orbitron (the score readout font) was loaded from Google Fonts; it now falls back to a local monospace stack, since the task runs inside a study iframe.
 - The pair of runsheets always runs in the same order (`s00`, then `s03`); the original shuffled it.
 - The trial's stimulus index is saved as `stimulus_index` (the battery's REDCap upload drops any `stimulus` column).
+- Practice: each robot is introduced once, then a mixed block runs to 5 correct in a row (max 50 practice trials, then the participant continues). The original looped each robot until 3 in a row were right and ended the experiment after 60 practice trials.
 - Confusing feedback is a fixed, balanced schedule rather than an independent 20% draw per trial, and the quartet ordering is constrained so each robot type meets exactly the same number of confusing trials. See above.
 - The rune alphabet is chosen by session rather than drawn at random per participant, so the two sessions share no stimuli. Elianto is dropped from the main task because its glyphs are nameable letters.
 - Failing the practice or comprehension check no longer ends the experiment. Attempts are capped and recorded (`<task_name>_practice_capped`, `<task_name>_instruction_fail`) and the participant continues, matching how the rest of the battery treats RELMED participants.
