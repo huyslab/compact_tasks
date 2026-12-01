@@ -520,9 +520,17 @@ jsPsychCardChoosing = (function (jspsych) {
                 }
             }
 
+            // The simulated player always picks the optimal card, so blocks stop early once it
+            // has chosen correctly enough times in a row (early_stop), as a good participant's
+            // would, instead of running every trial on random choices.
+            const optimalSideForSim = trial.n_stimuli === 2
+                ? (trial.optimal_right == 1 ? 'right' : 'left')
+                : trial.optimal_side;
+            const optimalKey = Object.keys(this.keys).find((k) => this.keys[k] === optimalSideForSim);
+
             // Set data
             let default_data = {
-                key: this.jsPsych.pluginAPI.getValidKey(Object.keys(this.keys)),
+                key: optimalKey || this.jsPsych.pluginAPI.getValidKey(Object.keys(this.keys)),
                 stimulus_left: trial.stimulus_left,
                 stimulus_right: trial.stimulus_right,
                 feedback_left: trial.feedback_left,
