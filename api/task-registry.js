@@ -214,7 +214,7 @@ export const TaskRegistry = {
     computeBonus: computeRelativeRobotGNGBonus,
     defaultConfig: {
       task_name: "robot_gng",
-      n_blocks: 2,
+      n_blocks: 1,
       include_instructions: true,
       animation_duration: 1500,
       trial_duration: 1300,
@@ -240,13 +240,13 @@ export const TaskRegistry = {
     requirements: {
       css: ['@tasks/robot-factory/styles.css'],
     },
+    // One short block: an interrupted run starts again from the beginning
     resumptionRules: {
-        enabled: true,
-        granularity: 'trial'
+        enabled: false
     },
     configOptions: {
         task_name: "The name of the task, used for state updates, data field prefixes and the bonus object. Default is 'robot_gng'.",
-        n_blocks: "How many of the runsheets in the loaded sequence to run, at 120 trials each. Default is 2; pass 1 for a short version, which takes the first block and the first half of the confusing-feedback schedule.",
+        n_blocks: "How many of the runsheets in the loaded sequence to run, at 120 trials each. Default is 1 (the first runsheet and the first half of the confusing-feedback schedule); 2 runs the full original task.",
         include_instructions: "Whether to run the instructions and the four practice robots before the task. Default is true.",
         animation_duration: "How long the robot takes to walk into the scanner before responses are accepted, in milliseconds. Default is 1500.",
         trial_duration: "Length of the response window, from the scanner light coming on, in milliseconds. Default is 1300.",

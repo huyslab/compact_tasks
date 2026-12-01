@@ -70,7 +70,7 @@ Presses made *before* the response window opens are recorded in `press_times` as
 
 Fonts live in `assets/fonts/robot-factory/`.
 
-The three plugin scripts are loaded by `examples/robot-gng.html`. The task is registered but is **not** part of any module in `api/module-registry.js`; adding it to one also means adding those three `<script>` tags to `experiment.html`.
+The three plugin scripts are loaded by `examples/robot-gng.html` and by `experiment.html`, which is how the study website runs the task (`?task=robot_gng&session=<label>`). `experiment.html` resolves the website's session label (`Session 2`, `Week 2`, or a key such as `wk2`) to a session variant the same way it does for reversal, and refuses an unknown one.
 
 ## Sessions
 
@@ -85,11 +85,11 @@ Characters are typed as Latin letters but render as abstract shapes through the 
 
 The runes are the right thing to vary, and the only thing that needs to. What a participant can carry from one session to the next is the **rune → action mapping**, because that is the part they learn. The **scanner colour → valence mapping is instructed** at the start of every session rather than learned, so it cannot carry over; varying it would only make the Pavlovian cue a different stimulus each time, which costs comparability on the measure that depends on it. The robots are always grey for the same reason — a decorative change that addresses nothing.
 
-`SESSION_RUNE_SETS` in `utils.js` holds the mapping, and the plugin writes `rune_set` (`bacs1`/`bacs2`) on every trial, so which variant a data row came from is already recorded. An unrecognised `session` warns and falls back to `wk0`'s alphabet.
+`SESSION_RUNE_SETS` in `utils.js` holds the mapping, and the plugin writes `rune_set` (`bacs1`/`bacs2`) on every trial, so which variant a data row came from is already recorded. An unrecognised `session` is an error: falling back to another session's alphabet would let a participant meet the same runes twice.
 
 **Elianto is not used in the main task.** It is a Latin display font whose glyphs stay recognisable as letters, which would let participants verbally label and rehearse the cues; the two BACS alphabets (Brussels Artificial Character Set) are built to be letter-like but non-nameable. Elianto remains the `practice_rune_set`, where the four practice robots wear the digits `1`–`4` and being easy to tell apart is the point.
 
-The original study shipped six counterbalanced runsheets used in fixed pairs; this port uses the `s00`/`s03` pair. If a study ever needs genuinely distinct orders, the other four are in the upstream repo at `app/static/js/pit-runsheets.js`.
+The original study shipped six counterbalanced runsheets used in fixed pairs, and shuffled the order of the pair per participant; this port uses the `s00`/`s03` pair and always runs `s00` first. If a study ever needs genuinely distinct orders, the other four are in the upstream repo at `app/static/js/pit-runsheets.js`.
 
 ## Bonus
 
@@ -97,7 +97,11 @@ The task earns points, while the rest of the battery is denominated in pounds, a
 
 ## Resumption
 
-State is written per trial (`robot_gng_block_<b>_trial_<t>`), so an interrupted session restarts part way through a block rather than repeating up to 120 trials. Instructions and practice are not repeated on resume only if the caller drops them — `include_instructions` is a config option, not something resumption decides.
+None, and no repeats. The task is a single short block (`n_blocks` defaults to 1). If a participant is interrupted once it has started (any `robot_gng_…` state), it is not run again on their return: the timeline is empty, and the data saved up to the interruption (every `save_every_n_trials` trials) is what the task contributes. State is written per trial for the website's records.
+
+Everything random about a run — which rune stands for which robot type, the block assignment, the order within each quartet — is drawn from a generator seeded with the participant id, session and task name, so a participant's run can be reproduced from their id. The example page, with no participant id, stays unseeded.
+
+The end-of-task points readout counts the current sitting only.
 
 ## Departures from the original
 
@@ -107,6 +111,8 @@ State is written per trial (`robot_gng_block_<b>_trial_<t>`), so an interrupted 
 - The gradient background is on the scene wrapper, not `<body>`, so it does not leak into the next task in a module.
 - Every CSS class is prefixed `rf-`; the original's bare `.robot`, `.torso` and especially `.instructions` would collide with the rest of the battery.
 - Orbitron (the score readout font) was loaded from Google Fonts; it now falls back to a local monospace stack, since the task runs inside a study iframe.
+- The pair of runsheets always runs in the same order (`s00`, then `s03`); the original shuffled it.
+- The trial's stimulus index is saved as `stimulus_index` (the battery's REDCap upload drops any `stimulus` column).
 - Confusing feedback is a fixed, balanced schedule rather than an independent 20% draw per trial, and the quartet ordering is constrained so each robot type meets exactly the same number of confusing trials. See above.
 - The rune alphabet is chosen by session rather than drawn at random per participant, so the two sessions share no stimuli. Elianto is dropped from the main task because its glyphs are nameable letters.
 - Failing the practice or comprehension check no longer ends the experiment. Attempts are capped and recorded (`<task_name>_practice_capped`, `<task_name>_instruction_fail`) and the participant continues, matching how the rest of the battery treats RELMED participants.

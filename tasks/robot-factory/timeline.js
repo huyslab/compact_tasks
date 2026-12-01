@@ -20,7 +20,7 @@ import {
 import {
     drawRuneAssignment,
     buildRobotGNGBlocks,
-    applyRobotGNGResumption,
+    seedRobotGNGRandom,
     totalRobotGNGPoints,
     configureRobotGNGScoring
 } from "./utils.js";
@@ -85,7 +85,7 @@ function createBlockTimeline(block, settings) {
                     block: jsPsych.timelineVariable('block'),
                     trial: jsPsych.timelineVariable('trial'),
                     miniblock: jsPsych.timelineVariable('miniblock'),
-                    stimulus: jsPsych.timelineVariable('stimulus'),
+                    stimulus_index: jsPsych.timelineVariable('stimulus_index'),
                     robot: jsPsych.timelineVariable('robot'),
                     valence: jsPsych.timelineVariable('valence'),
                     action: jsPsych.timelineVariable('action'),
@@ -126,6 +126,16 @@ function createBlockTimeline(block, settings) {
 function createRobotGNGTimeline(settings) {
     configureRobotGNGScoring(settings);
 
+    // No resumption and no repeats: a participant who was interrupted once the task had started
+    // does not do it again. The data saved up to the interruption is what the task contributes.
+    if (typeof window.last_state === 'string' && window.last_state.startsWith(`${settings.task_name}_`)) {
+        console.log(`${settings.task_name} was started before an interruption (${window.last_state}); not repeating it.`);
+        return [];
+    }
+
+    // Same participant and session, same runes and robot order (reproducible from the id)
+    seedRobotGNGRandom(window.participantID ? `${window.participantID}|${settings.session}|${settings.task_name}` : '');
+
     // The rune alphabet comes from the session and the block assignment is drawn per
     // participant; both have to be settled before the main blocks are built. The plugin records
     // rune_set on every trial, which is what marks which session variant a row came from.
@@ -137,13 +147,8 @@ function createRobotGNGTimeline(settings) {
         procedure = procedure.concat(robotGNGInstructions(settings));
     }
 
-    const blocks = applyRobotGNGResumption(
-        buildRobotGNGBlocks(settings, aesthetics),
-        settings.task_name
-    );
+    const blocks = buildRobotGNGBlocks(settings, aesthetics);
 
-    // Blocks are numbered against the full task, not the (possibly shortened) resumed run, so a
-    // participant who comes back part way through is not told they are on "block 2 of 1"
     blocks.forEach((block) => {
         procedure.push(blockBreak(block[0].block, settings.n_blocks, block.length, settings));
         procedure.push(createBlockTimeline(block, settings));

@@ -75,6 +75,40 @@ let pointsToPounds = 0.01;
 let taskName = 'robot_gng';
 
 /**
+ * The task's source of randomness. Everything random about a participant's run - which rune
+ * stands for which robot type, which runes go to which block, the order of robots within each
+ * quartet - is drawn from it, so seeding it with the participant and session makes the run
+ * reproducible from the participant id. Without one (the example page) it stays Math.random.
+ */
+let rng = Math.random;
+
+/**
+ * Seeds the task's randomness from a string (xmur3 hash into a mulberry32 generator).
+ * @param {string} seed - e.g. "<participant id>|<session>|<task name>"
+ */
+function seedRobotGNGRandom(seed) {
+    if (!seed) {
+        rng = Math.random;
+        return;
+    }
+    let h = 1779033703 ^ seed.length;
+    for (let i = 0; i < seed.length; i++) {
+        h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
+        h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    let a = (h ^= h >>> 16) >>> 0;
+    rng = function mulberry32() {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/**
  * Records the settings used by computeRelativeRobotGNGBonus and totalRobotGNGPoints.
  * @param {Object} settings - Task configuration settings
  */
@@ -102,19 +136,20 @@ function configureRobotGNGScoring(settings) {
  * @returns {Object} `{rune_set, runes}` where runes[blockIndex][stimulusIndex] is a rune
  */
 function drawRuneAssignment(settings) {
-    let rune_set = SESSION_RUNE_SETS[settings.session];
+    const rune_set = SESSION_RUNE_SETS[settings.session];
     if (!rune_set) {
-        rune_set = SESSION_RUNE_SETS.wk0;
-        console.warn(`No Robot Factory rune set defined for session "${settings.session}", using wk0's (${rune_set}). Sessions are ${Object.keys(SESSION_RUNE_SETS).join(' and ')}.`);
+        // Falling back to another session's runes would let a participant meet the same runes
+        // twice, so an unknown session is an error, not a warning.
+        throw new Error(`Robot Factory has no rune set for session "${settings.session}". Sessions are ${Object.keys(SESSION_RUNE_SETS).join(', ')}.`);
     }
 
     let runes_a = RUNE_SETS[rune_set].a.slice();
     let runes_b = RUNE_SETS[rune_set].b.slice();
 
-    if (Math.random() < 0.5) runes_a.reverse();
-    if (Math.random() < 0.5) runes_b.reverse();
+    if (rng() < 0.5) runes_a.reverse();
+    if (rng() < 0.5) runes_b.reverse();
 
-    const runes = Math.random() < 0.5 ? [runes_a, runes_b] : [runes_b, runes_a];
+    const runes = rng() < 0.5 ? [runes_a, runes_b] : [runes_b, runes_a];
 
     return { rune_set, runes };
 }
@@ -127,7 +162,7 @@ function drawRuneAssignment(settings) {
 function shuffled(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(rng() * (i + 1));
         [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy;
@@ -192,7 +227,7 @@ function chooseQuartetOrders(runsheets, confusingSchedule) {
                 if (c < lowest) { lowest = c; ties = [k]; }
                 else if (c === lowest) { ties.push(k); }
             });
-            const pick = ties[Math.floor(Math.random() * ties.length)];
+            const pick = ties[Math.floor(rng() * ties.length)];
             quartet.picks.push(pick);
             count[quartet.robots[pick]]++;
         });
@@ -349,7 +384,8 @@ function buildRobotGNGBlocks(settings, aesthetics) {
                     block: i + 1,
                     trial: n,
                     miniblock: Math.floor((n - 1) / MINIBLOCK_SIZE) + 1,
-                    stimulus: stimulus,
+                    // Not `stimulus`: saveDataREDCap drops that column (it holds HTML elsewhere)
+                    stimulus_index: stimulus,
                     robot: robot + 1,
                     valence: valence,
                     action: action,
@@ -362,38 +398,6 @@ function buildRobotGNGBlocks(settings, aesthetics) {
     }
 
     return blocks;
-}
-
-/**
- * Drops trials the participant already completed before an interruption.
- *
- * State is written per trial as `robot_gng_block_<b>_trial_<t>`, so resumption can restart part
- * way through a block rather than repeating up to 120 trials.
- *
- * @param {Array<Array<Object>>} blocks - Output of buildRobotGNGBlocks
- * @param {string} taskName - Task name used in the state string
- * @returns {Array<Array<Object>>} Blocks with completed trials removed
- */
-function applyRobotGNGResumption(blocks, taskName) {
-    const state = window.last_state;
-    if (!state || typeof state !== 'string' || !state.includes(`${taskName}_block_`)) {
-        return blocks;
-    }
-
-    const match = state.match(new RegExp(`${taskName}_block_(\\d+)_trial_(\\d+)`));
-    if (!match) return blocks;
-
-    const lastBlock = parseInt(match[1], 10);
-    const lastTrial = parseInt(match[2], 10);
-
-    // `trial` counts continuously across blocks, so a single comparison covers both
-    const remaining = blocks
-        .map(block => block.filter(t => t.trial > lastTrial))
-        .filter(block => block.length > 0);
-
-    console.log(`Resuming ${taskName} after block ${lastBlock}, trial ${lastTrial}: ${remaining.reduce((s, b) => s + b.length, 0)} trials left.`);
-
-    return remaining;
 }
 
 /**
@@ -421,6 +425,8 @@ function computeRelativeRobotGNGBonus() {
  * @returns {number} Points earned
  */
 function totalRobotGNGPoints() {
+    // This sitting only: after a resumption the earlier sitting's points are not in jsPsych's
+    // data and are not banked until the task finishes (the same limitation as reversal).
     return jsPsych.data.get()
         .filter({ trial_type: 'robot-gng', trialphase: taskName })
         .select('outcome_points').sum();
@@ -434,7 +440,7 @@ export {
     expandConfusingSchedule,
     drawRuneAssignment,
     buildRobotGNGBlocks,
-    applyRobotGNGResumption,
+    seedRobotGNGRandom,
     computeRelativeRobotGNGBonus,
     totalRobotGNGPoints,
     configureRobotGNGScoring
