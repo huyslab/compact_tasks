@@ -54,6 +54,7 @@ export const ModuleRegistry = {
             { type: "task", name: "acceptability_judgment", config: { task_name: "PILT", game_description: "card choosing game" } },
             { type: "task", name: "reversal", config: { n_trials: 50 } },
             { type: "task", name: "acceptability_judgment", config: { task_name: "reversal", game_description: "squirrel game" } },
+            { type: "instructions", config: { text: "before_robot_gng" } },
             { type: "task", name: "robot_gng", config: { n_blocks: 1, min_practice_attempts: 2 } },
             { type: "task", name: "acceptability_judgment", config: { task_name: "robot_gng", game_description: "robot factory game" } },
             { type: "instructions", config: { text: "end_message" } }
