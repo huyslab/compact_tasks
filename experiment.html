@@ -281,6 +281,24 @@
         }
 
         /**
+         * Resolves a session label to a session key without reference to one task, for modules:
+         * "Session 2" -> the 2nd key in sessionOrder, "Week 2" -> "wk2", "Training" ->
+         * "practice", and a raw key (e.g. "wk2", "practice") as is.
+         *
+         * @param {string} label - The session label from the URL
+         * @returns {string} A session key
+         */
+        function resolveSessionKey(label) {
+            const normalized = label.trim().toLowerCase().replace(/[\s_-]+/g, '');
+            if (normalized === 'training') return 'practice';
+            const week = normalized.match(/^week(\d+)$/);
+            if (week) return `wk${week[1]}`;
+            const session = normalized.match(/^session(\d+)$/);
+            if (session) return sessionOrder[parseInt(session[1], 10) - 1] || normalized;
+            return normalized;
+        }
+
+        /**
          * Describes the session labels resolveSequence accepts for a task, derived from the same
          * registry it resolves against so the error message can't drift from the behaviour.
          *
@@ -337,8 +355,18 @@
                 }
 
                 if (moduleName) {
-                    getModule(moduleName); // throws a clear error for an unknown module
-                    const moduleTimeline = await createModuleTimeline(moduleName, {});
+                    const module = getModule(moduleName); // throws a clear error for an unknown module
+                    // The website's session label decides every task's session variant: PILT's
+                    // and reversal's sequences, Robot Factory's runes. A session label no task in
+                    // the module recognises is refused, as for single tasks.
+                    const sessionKey = resolveSessionKey(window.session);
+                    const knownKeys = new Set(module.elements
+                        .filter((element) => element.type === 'task')
+                        .flatMap((element) => Object.keys(getTask(element.name).sequences || {})));
+                    if (knownKeys.size && !knownKeys.has(sessionKey)) {
+                        throw new Error(`Unrecognized "session" URL parameter ("${window.session}") for module ${moduleName}. Accepted: ${[...knownKeys].join(', ')} (or "Session N" / "Week N").`);
+                    }
+                    const moduleTimeline = await createModuleTimeline(moduleName, { session: sessionKey, sequence: sessionKey });
                     signalLoadSuccess();
                     // The module's own elements include its end message, which saves the data
                     // and ends the task (endExperiment); it carries no bonus of its own.

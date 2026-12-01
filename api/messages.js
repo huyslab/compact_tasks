@@ -77,6 +77,39 @@ export const messages = {
                 <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
             on_finish: endExperiment
         }
+    },
+    // CoMPACT study session modules. Wording is for the study's ethics review.
+    pilt_to_test: {
+        start_message: [
+            `<p><b>Thank you for taking part in this session!</b></p>
+            <p>You will play a few simple games. Your goal in each game is to win as many coins as possible.</p>
+            <p>The games may feel a bit fast-paced because we're interested in your quick, intuitive decisions. Since they're designed around learning from experience, making mistakes is completely expected. Over time, you'll figure out better choices and improve your performance.</p>`,
+            `<p>If at some point you are taking too long to respond, you might see a message like this:</p><br>
+            ${formatted_warning_msg}
+            <br><p>It is perfectly natural to take a bit longer when you are learning something new. However, if you see this message a few times, it may be a sign that you are overthinking your choices.</p>
+            <p>If you need help at any point, you can contact the study team using the details on the study website.</p>`
+        ],
+        end_message: {
+            message: `<p>Thank you for completing this part of the session!</p>
+                <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
+            on_finish: endExperiment
+        },
+        resume_message: [
+            `<p><b>Welcome back!</b></p><p>You will continue from where you left off.</p>`
+        ]
+    },
+    gng: {
+        start_message: [
+            `<p><b>Next: the robot factory</b></p>
+            <p>In this game you will decide which robots to repair. As before, it is fast-paced and making mistakes is completely expected.</p>`
+        ],
+        end_message: {
+            message: `<p>Thank you for completing this part of the session!</p>
+                <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
+            on_finish: endExperiment
+        },
+        resume_message: [
+            `<p><b>Welcome back!</b></p><p>You will continue from where you left off.</p>`
+        ]
     }
 }
-

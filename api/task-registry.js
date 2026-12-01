@@ -160,6 +160,9 @@ export const TaskRegistry = {
   vigour_test: {
     name: 'Vigour Test',
     description: 'A test of knowledge of the stimulus-reward contingencies in the vigour task',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['vigour_test_'],
     createTimeline: createVigourTestTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -309,6 +312,9 @@ export const TaskRegistry = {
   PIT: {
     name: 'Pavlovian-Instrumental Transfer Task',
     description: 'A task measuring instrumental action vigour in notional extinction, as a function of instrumental reward rate and Pavlovian cues',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['pit_'],
     createTimeline: createPITTimeline,
     computeBonus: () => computeRelativePiggyTasksBonus('pit_trial'),
     defaultConfig: {
@@ -355,6 +361,9 @@ export const TaskRegistry = {
   max_press_test: {
     name: 'Max Press Test',
     description: 'A test of maximum key press speed',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['max_press_rate_'],
     createTimeline: createMaxPressTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -377,6 +386,9 @@ export const TaskRegistry = {
   pavlovian_lottery: {
     name: 'Pavlovian Conditioning Lottery',
     description: 'A lottery task for conditioning Pavlovian associations between visual cues and monetary rewards',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['pavlovian_lottery_', 'prepilt_conditioning_'],
     createTimeline: createPavlovianLotteryTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -471,6 +483,9 @@ export const TaskRegistry = {
   acceptability_judgment: {
     name: 'Acceptability Judgment',
     description: 'Measure participant acceptability of a preceding task',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: [],
     createTimeline: createAcceptabilityTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
