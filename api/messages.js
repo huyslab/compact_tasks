@@ -71,11 +71,19 @@ export const messages = {
             <br><p>It is perfectly natural to take a bit longer when you are learning something new. However, if you see this message a few times, it may be a sign that you are overthinking your choices.</p>
             <p>If you need help at any point, you can contact the study team using the details on the study website.</p>`
         ],
-        before_robot_gng: [
-            `<p><b>Well done - one game to go!</b></p>
-            <p>The last game is the <b>robot factory</b>. It works a little differently from the games so far: instead of choosing between two options, you will decide for each robot whether to repair it or leave it.</p>
-            <p>The instructions will walk you through it, with a few practice robots before the game starts.</p>`
-        ],
+        // Space bar to continue; touch devices (no keyboard) get a button instead
+        before_robot_gng: () => navigator.maxTouchPoints > 0
+            ? {
+                message: `<p><b>One game to go!</b></p><p>Tap Continue when you are ready.</p>`,
+                show_clickable_nav: true,
+                allow_backward: false,
+                button_label_next: 'Continue'
+            }
+            : {
+                message: `<p><b>One game to go!</b></p><p>Press the space bar when you are ready.</p>`,
+                key_forward: ' ',
+                show_clickable_nav: false
+            },
         end_message:  {
             message: 
                 `<p>Thank you for completing this module!</p>
