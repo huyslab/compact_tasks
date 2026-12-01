@@ -214,7 +214,9 @@
         // Get parameters from URL (populated by index.html's setup form redirect)
         window.context = urlParams.get('context') || 'relmed';
         window.participantID = urlParams.get('participant_id') || '';
-        window.simulating = window.participantID.includes("simulate") || false;
+        // Auto-play (jsPsych simulate): a participant id containing "simulate", or simulate=1,
+        // which the study website sends for test participants who choose to simulate
+        window.simulating = window.participantID.includes("simulate") || urlParams.get('simulate') === '1';
         window.debug = window.participantID.includes("debug") || window.participantID.includes("TST");
         // Resolves the website's `module_state`, falling back to the older `state` name
         window.last_state = getResumptionState();
