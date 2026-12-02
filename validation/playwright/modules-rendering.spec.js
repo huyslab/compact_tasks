@@ -197,3 +197,54 @@ test('a full gng run ends the task once, after its last screen', async ({ page }
   expect(run.phases.indexOf('bonus_trial')).toBeGreaterThan(run.phases.lastIndexOf('robot_gng'));
   expect(run.endCalls).toBe(1);
 });
+
+test('each bonus save carries the whole sitting, so a reload at the bonus screen pays the same', async ({ page, browser }, testInfo) => {
+  only(testInfo);
+  testInfo.setTimeout(420000);
+  // A fresh pilt_to_test: every save posts all the tasks seen so far, not just its own, and
+  // the bonus screen banks every task first. Its last saved state, launched again at
+  // bonus_trial with nothing left to run, must give the same bonus.
+  const saves = [];
+  page.on('console', (m) => {
+    const t = m.text();
+    if (t.startsWith('To-be-updated bonus: ')) saves.push(JSON.parse(t.slice('To-be-updated bonus: '.length)));
+  });
+  const first = await simulateModule(page, 'pilt_to_test');
+  expect(first.errors).toEqual([]);
+  const last = saves[saves.length - 1];
+  expect(Object.keys(last)).toEqual(expect.arrayContaining(['pilt', 'vigour', 'PIT']));
+  // A save made during the PIT already carries PILT and vigour
+  const duringPit = saves.find((s) => s.PIT && !s.pilt_test);
+  expect(Object.keys(duringPit)).toEqual(expect.arrayContaining(['pilt', 'vigour']));
+
+  const reload = await browser.newPage();
+  const again = await simulateModule(reload, 'pilt_to_test', { state: 'bonus_trial', sessionState: last });
+  expect(again.errors).toEqual([]);
+  expect(again.phases).not.toContain('pit_trial');
+  expect(again.bonus).toBe(first.bonus);
+  await reload.close();
+});
+
+test('a single vigour task resumed after an interruption replaces its banked partial bonus', async ({ page }, testInfo) => {
+  only(testInfo);
+  testInfo.setTimeout(300000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Vigour runs again from its first trial, so the banked partial attempt must not be added
+  const banked = { vigour: { earned: 5, min: 1, max: 6 } };
+  await page.goto('/experiment.html?participant_id=module-check&context=relmed&task=vigour&session=Session%201&simulate=1' +
+    `&module_state=vigour_task_start&session_state=${encodeURIComponent(JSON.stringify(banked))}`);
+  await expect(page.getByText('Thank you for participating!')).toBeVisible({ timeout: 280000 });
+  const r = await page.evaluate(async () => {
+    const { getTask } = await import('/api/utils.js');
+    const current = getTask('vigour').computeBonus();
+    const prop = Math.max(0, Math.min(1, (current.earned - current.min) / (current.max - current.min)));
+    return {
+      bonus: jsPsych.data.get().values().find((d) => d.trialphase === 'bonus_trial')?.bonus,
+      expected: (Number.isNaN(prop) ? 0 : prop * 1.0).toFixed(2),
+    };
+  });
+  expect(errors).toEqual([]);
+  expect(r.bonus).toBe(r.expected);
+});
+

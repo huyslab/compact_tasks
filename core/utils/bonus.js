@@ -113,50 +113,43 @@ function computeTotalBonus(module) {
  * Sends updated bonus data to parent window via postMessage
  */
 
-function updateBonusState(settings) {
-    // Initialize an updated session state object
-    const updated_session_state_obj = deepCopySessionState();
+/**
+ * The tasks whose bonus this sitting has saved, by task_name. Each save posts all of them, so
+ * the session state the website keeps (only the latest post) is always the whole module's.
+ */
+const sittingTasks = new Map();
 
-    // Initialize the task-specific object if it doesn't exist
-    if (!updated_session_state_obj[settings.task_name]) {
-        updated_session_state_obj[settings.task_name] = {
-            earned: 0,
-            min: 0,
-            max: 0
+/**
+ * Posts the session state: what this sitting launched with (window.session_state, never
+ * updated in place; a task that restarts on resume has had its entry dropped), with every task
+ * this sitting has saved replaced by its banked amount plus this sitting's.
+ */
+function postBankedState() {
+    const updated_session_state_obj = deepCopySessionState();
+    for (const [taskName, task] of sittingTasks) {
+        if (!task || typeof task.computeBonus !== 'function') continue;
+        const current = task.computeBonus() || { earned: 0, min: 0, max: 0 };
+        const banked = updated_session_state_obj[taskName] || { earned: 0, min: 0, max: 0 };
+        const value = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+        updated_session_state_obj[taskName] = {
+            ...banked,
+            earned: roundDigits(value(banked.earned) + value(current.earned)),
+            // Reversal's min and max are not banked (see taskBonusWithBanked)
+            ...(taskName !== "reversal" ? {
+                min: roundDigits(value(banked.min) + value(current.min)),
+                max: roundDigits(value(banked.max) + value(current.max))
+            } : {})
         };
     }
-    
-    // Get the previous bonus values from session state for this specific task
-    const prevBonus = {
-        earned: updated_session_state_obj[settings.task_name].earned || 0,
-        min: updated_session_state_obj[settings.task_name].min || 0,
-        max: updated_session_state_obj[settings.task_name].max || 0
-    };
-    console.log(`Last saved bonus for ${settings.task_name}:`, prevBonus);
-
-    // Get task-specific bonus data
-    const taskBonus = settings.__task.computeBonus() || {earned: 0, min: 0, max: 0};
-    
-    // Calculate the new bonus values
-    const newBonus = {
-        earned: prevBonus.earned + taskBonus.earned,
-        min: prevBonus.min + taskBonus.min,
-        max: prevBonus.max + taskBonus.max
-    };
-
-    // Update the task-specific values in the session state
-    updated_session_state_obj[settings.task_name].earned = roundDigits(newBonus.earned);
-    if (settings.task_name !== "reversal") {
-        // For all tasks except reversal, we update the min and max in bonus state
-        updated_session_state_obj[settings.task_name].min = roundDigits(newBonus.min);
-        updated_session_state_obj[settings.task_name].max = roundDigits(newBonus.max);
-    }
-
-    // Send the updated state back to the parent window
-    console.log("To-be-updated bonus:", updated_session_state_obj);
+    console.log("To-be-updated bonus:", JSON.stringify(updated_session_state_obj));
     postToParent({
         session_state: JSON.stringify(updated_session_state_obj)
     });
+}
+
+function updateBonusState(settings) {
+    sittingTasks.set(settings.task_name, settings.__task);
+    postBankedState();
 }
 
 /**
@@ -189,6 +182,17 @@ function bonusTrial(module, { endsExperiment = true } = {}) {
     choices: ['Continue'],
     data: { trialphase: 'bonus_trial' },
     on_start: () => {
+        // Bank every task's total before the state says the bonus screen was reached, so a
+        // reload here (resumed at bonus_trial, with nothing left to run) pays the same amount;
+        // this also banks tasks that never save a bonus themselves, such as the PILT test.
+        for (const element of module.elements || []) {
+            if (element.type !== "task" || !element.__task || typeof element.__task.computeBonus !== "function") continue;
+            const taskName = (element.config && element.config.task_name) ||
+                (element.__task.defaultConfig && element.__task.defaultConfig.task_name) || element.name;
+            if (!sittingTasks.has(taskName)) sittingTasks.set(taskName, element.__task);
+        }
+        postBankedState();
+
         updateState(`bonus_trial`);
         
         const bonus = computeTotalBonus(module).toFixed(2);

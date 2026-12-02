@@ -305,6 +305,27 @@ export function moduleResumeIndex(module, lastState) {
     return best;
 }
 
+/**
+ * A task that runs again from its first trial when resumed (vigour, PIT: `restartsOnResume`)
+ * would otherwise have its bonus counted twice: the partial amount it banked before the
+ * interruption, plus the whole new run. Drops its banked amount from the launch session state,
+ * so the new run's replaces it. Call only when the task is being resumed.
+ *
+ * @param {string} taskKey - TaskRegistry key
+ * @param {Object} [config] - The task's config (for task_name)
+ */
+export function dropRestartedTaskBonus(taskKey, config = {}) {
+    const task = getTask(taskKey);
+    if (!task.restartsOnResume) return;
+    const taskName = (config && config.task_name) ||
+        (task.defaultConfig && task.defaultConfig.task_name) || taskKey;
+    if (window.session_state && window.session_state[taskName]) {
+        console.log(`${taskName} restarts on resume; replacing its banked bonus with this run's.`);
+        const { [taskName]: _dropped, ...rest } = window.session_state;
+        window.session_state = rest;
+    }
+}
+
 export async function createModuleTimeline(moduleName, config) {
     // Get module
     const module = getModule(moduleName);
@@ -329,14 +350,7 @@ export async function createModuleTimeline(moduleName, config) {
     // interruption keep theirs.
     if (resumeIndex >= 0 && module.elements[resumeIndex].type === 'task') {
         const element = module.elements[resumeIndex];
-        const task = getTask(element.name);
-        const taskName = (element.config && element.config.task_name) ||
-            (task.defaultConfig && task.defaultConfig.task_name) || element.name;
-        if (task.restartsOnResume && window.session_state && window.session_state[taskName]) {
-            console.log(`${taskName} restarts on resume; replacing its banked bonus with this run's.`);
-            const { [taskName]: _dropped, ...rest } = window.session_state;
-            window.session_state = rest;
-        }
+        dropRestartedTaskBonus(element.name, element.config);
     }
 
     const elements = module.elements.filter((element, index) => index >= resumeIndex);

@@ -189,7 +189,7 @@
 
     <script type="module">
         // Import task registry functions
-        import { createModuleTimeline, createTaskTimeline, getModule, getTask, getTaskInfo } from '@api/index.js';
+        import { createModuleTimeline, createTaskTimeline, dropRestartedTaskBonus, getModule, getTask, getTaskInfo } from '@api/index.js';
         import { bonusTrial, enterExperiment, getResumptionState, saveDataREDCap,
                  signalLoadSuccess } from '@utils/index.js';
 
@@ -408,6 +408,12 @@
                     taskName === "reversal" ? { sequence }
                     : taskName === "robot_gng" ? { session: sequence, sequence }
                     : {};
+
+                // A single task resumed after an interruption (it has a saved state) that runs
+                // again from its first trial replaces, rather than adds to, its banked bonus
+                if (window.last_state && window.last_state !== 'none') {
+                    dropRestartedTaskBonus(taskName, taskConfig);
+                }
 
                 const timeline = await createTaskTimeline(taskName, taskConfig);
                 console.log('Timeline created:', timeline);
