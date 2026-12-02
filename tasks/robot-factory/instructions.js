@@ -158,6 +158,8 @@ function comprehensionCheck(settings) {
     const win = ROBOT_GNG_COLORS.win;
     const lose = ROBOT_GNG_COLORS.lose;
     const failField = `${settings.task_name}_instruction_fail`;
+    // The practice session pays no bonus, so it neither mentions one nor quizzes about it
+    const isPractice = settings.session === 'practice';
 
     const recapPages = {
         type: jsPsychRobotInstructions,
@@ -166,7 +168,9 @@ function comprehensionCheck(settings) {
             `To <b>repair</b> a robot, ${go.repair}. To <b>ignore</b> it, ${go.ignore}.`,
             `If the scanner light is <b><font color=${win.outcome}>${win.name}</font></b>, the robot is <b>SAFE</b>:<br>the correct action earns +10 points, an incorrect one only +1.`,
             `If the scanner light is <b><font color=${lose.outcome}>${lose.name}</font></b>, the robot is <b>DANGEROUS</b>:<br>the correct action loses only -1 point, an incorrect one -10.`,
-            "The symbol on the robot's chestplate tells you whether it needs repairing.<br>The points you earn will affect your bonus."
+            isPractice
+                ? "The symbol on the robot's chestplate tells you whether it needs repairing."
+                : "The symbol on the robot's chestplate tells you whether it needs repairing.<br>The points you earn will affect your bonus."
         ],
         scanner_colors: [
             '#FFFFFF00', '#FFFFFF00', win.scanner, lose.scanner, '#FFFFFF00'
@@ -192,21 +196,21 @@ function comprehensionCheck(settings) {
             `When the scanner light is <b><font color=${lose.outcome}>${lose.name}</font></b>, how many points do you earn for the correct action?`,
             "<i>True</i> or <i>False</i>: some robots need repairing more often than others.",
             "<i>True</i> or <i>False</i>: the points I earn will affect my bonus payment."
-        ],
+        ].slice(0, isPractice ? 4 : 5),
         options: [
             [go.repairCap.replace(/<\/?b>/g, ''), "Do nothing", "Press ENTER"],
             ["+10", "+1", "-1", "-10"],
             ["+10", "+1", "-1", "-10"],
             ["True", "False"],
             ["True", "False"]
-        ],
+        ].slice(0, isPractice ? 4 : 5),
         correct: [
             go.repairCap.replace(/<\/?b>/g, ''),
             "+10",
             "-1",
             "True",
             "True"
-        ],
+        ].slice(0, isPractice ? 4 : 5),
         preamble: () => {
             let preamble = "To continue, please answer the questions below:";
             const fails = jsPsych.data.get().last(1).select(failField).values[0] ?? 0;
@@ -322,7 +326,10 @@ export function robotGNGInstructions(settings) {
             "<b>Remember:</b> not all robots of the same type will need repair, but<br>some types of robot will need repair more often than others.",
             `Pay close attention to the robot's symbol - it will help you<br>decide whether to repair the robot (${go.repair})<br>or ignore it (${go.ignore}).`,
             "Try to earn, and avoid losing, as many points as you can.",
-            "At the end of the task, the points you've earned will be<br>converted into a <b>bonus payment</b>.",
+            // The practice session pays no bonus
+            ...(settings.session === 'practice' ? [] : [
+                "At the end of the task, the points you've earned will be<br>converted into a <b>bonus payment</b>."
+            ]),
             "Next, we will ask you some questions about the task."
         ],
         rune_set: settings.practice_rune_set,

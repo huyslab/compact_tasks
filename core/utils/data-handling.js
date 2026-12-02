@@ -17,7 +17,13 @@ const ALLOWED_PARENT_ORIGINS = [
     'https://beta.relmed.ac.uk',
     'https://mymeds.study',
     'https://www.mymeds.study',
-    'https://mymeds.delosis.com'
+    'https://mymeds.delosis.com',
+    // CoMPACT: production, the dev site, and its temporary Cloudflare Pages address
+    'https://compactstudy.org.uk',
+    'https://www.compactstudy.org.uk',
+    'https://beta.compactstudy.org.uk',
+    'https://compact-upload.pages.dev',
+    'http://localhost:4173'
 ];
 
 /**

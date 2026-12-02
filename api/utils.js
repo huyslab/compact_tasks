@@ -268,6 +268,64 @@ export function getModule(moduleName) {
  * @param {Object} config - Module configuration object
  * @returns {Promise<Array>} Flattened timeline array for all module elements
  */
+/**
+ * The state-name prefixes a module element's task writes: the task's `statePrefixes` if it
+ * declares them, otherwise `<task_name>_`.
+ */
+function statePrefixesOf(module, element) {
+    const task = getTask(element.name);
+    if (Array.isArray(task.statePrefixes)) return task.statePrefixes;
+    const taskName = (element.config && element.config.task_name) ||
+        (task.defaultConfig && task.defaultConfig.task_name);
+    return taskName ? [`${String(taskName).toLowerCase()}_`] : [];
+}
+
+/**
+ * Which element of a module a saved state belongs to, by the longest matching state prefix
+ * (so `pilt_test_…` is the PILT test's, not PILT's). -1 for a fresh start or an unknown state.
+ * The bonus screen's states (`bonus_trial`, `bonus_trial_end`, see bonusTrial) resume at the
+ * bonus element: every task before it is done, and it is shown again before the end message.
+ */
+export function moduleResumeIndex(module, lastState) {
+    if (typeof lastState !== 'string' || !lastState || lastState === 'none') return -1;
+    if (lastState.startsWith('bonus_trial')) {
+        return module.elements.findIndex((element) => element.type === 'bonus');
+    }
+    let best = -1;
+    let bestLength = 0;
+    module.elements.forEach((element, index) => {
+        if (element.type !== 'task') return;
+        statePrefixesOf(module, element).forEach((prefix) => {
+            if (lastState.startsWith(prefix) && prefix.length > bestLength) {
+                best = index;
+                bestLength = prefix.length;
+            }
+        });
+    });
+    return best;
+}
+
+/**
+ * A task that runs again from its first trial when resumed (vigour, PIT: `restartsOnResume`)
+ * would otherwise have its bonus counted twice: the partial amount it banked before the
+ * interruption, plus the whole new run. Drops its banked amount from the launch session state,
+ * so the new run's replaces it. Call only when the task is being resumed.
+ *
+ * @param {string} taskKey - TaskRegistry key
+ * @param {Object} [config] - The task's config (for task_name)
+ */
+export function dropRestartedTaskBonus(taskKey, config = {}) {
+    const task = getTask(taskKey);
+    if (!task.restartsOnResume) return;
+    const taskName = (config && config.task_name) ||
+        (task.defaultConfig && task.defaultConfig.task_name) || taskKey;
+    if (window.session_state && window.session_state[taskName]) {
+        console.log(`${taskName} restarts on resume; replacing its banked bonus with this run's.`);
+        const { [taskName]: _dropped, ...rest } = window.session_state;
+        window.session_state = rest;
+    }
+}
+
 export async function createModuleTimeline(moduleName, config) {
     // Get module
     const module = getModule(moduleName);
@@ -279,8 +337,29 @@ export async function createModuleTimeline(moduleName, config) {
         }
     });
 
+    // Resuming an interrupted module: the elements before the task the saved state belongs to
+    // were completed, so they are skipped; that task resumes by its own rule (Robot Factory,
+    // for one, is never repeated); everything after it runs as normal.
+    const resumeIndex = moduleResumeIndex(module, window.last_state);
+    if (resumeIndex >= 0) {
+        console.log(`Resuming module ${moduleName} at ${module.elements[resumeIndex].name} (state ${window.last_state}).`);
+    }
+    // A task that runs again from its first trial when resumed (vigour, PIT) would otherwise
+    // have its bonus counted twice: the partial amount it banked, plus the whole new run. Its
+    // banked amount is dropped, so the new run's replaces it; tasks completed before the
+    // interruption keep theirs.
+    if (resumeIndex >= 0 && module.elements[resumeIndex].type === 'task') {
+        const element = module.elements[resumeIndex];
+        dropRestartedTaskBonus(element.name, element.config);
+    }
+
+    const elements = module.elements.filter((element, index) => index >= resumeIndex);
+    if (resumeIndex >= 0 && messages[moduleName]?.resume_message) {
+        elements.unshift({ type: "instructions", config: { text: "resume_message" } });
+    }
+
     // Create timeline for each element in the module
-    const timelines = module.elements.map(element => {
+    const timelines = elements.map(element => {
         if (element.type === "task") {
             return createTaskTimeline(element.name, { ...module.moduleConfig, ...element.config, ...config });
         }
@@ -288,7 +367,8 @@ export async function createModuleTimeline(moduleName, config) {
             return getMessage(moduleName, element.config.text, { ...module.moduleConfig, ...element.config, ...config });
         }
         if (element.type === "bonus") {
-            return bonusTrial(module);
+            // Not the last screen: the module's end message after it sends endTask
+            return bonusTrial(module, { endsExperiment: false });
         }
         return null;
     });

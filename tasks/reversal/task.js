@@ -163,7 +163,7 @@ function generateReversalBlocks(settings) {
  * Creates instruction screens for the reversal learning task
  * 
  * @param {Object} settings - Task configuration settings
- * @param {string} settings.session - Current session type (e.g., "screening")
+ * @param {string} settings.session - Current session type (e.g., "practice")
  * @param {number} settings.n_trials - Number of trials (affects duration estimate)
  * @returns {Array} Array of jsPsych instruction trials
  */
@@ -171,7 +171,7 @@ function reversalInstructions(settings) {
     var _revReadyCleanup = null;
     var touchCapable = navigator.maxTouchPoints > 0;
 
-    var sessionPrefix = settings.session !== "screening" ? "<p>Let's start with the first game!</p>" : "";
+    var sessionPrefix = settings.session !== "practice" ? "<p>Let's start with the first game!</p>" : "";
     var duration = settings.n_trials == 50 ? "three" : "five";
 
     var pageRules = `<p>One squirrel has higher-value coins, and the other has lower-value coins.
@@ -211,7 +211,7 @@ function reversalInstructions(settings) {
         data: {trialphase: "reversal_instruction"},
         on_start: () => { updateState(`reversal_instructions_start`) },
         on_finish: () => {
-            if (settings.session !== "screening") {
+            if (settings.session !== "practice") {
                 updateState(`no_resume_10_minutes`)
             }
             updateState(`reversal_task_start`)

@@ -189,7 +189,7 @@
 
     <script type="module">
         // Import task registry functions
-        import { createTaskTimeline, getTask, getTaskInfo } from '@api/index.js';
+        import { createModuleTimeline, createTaskTimeline, dropRestartedTaskBonus, getModule, getTask, getTaskInfo } from '@api/index.js';
         import { bonusTrial, enterExperiment, getResumptionState, saveDataREDCap,
                  signalLoadSuccess } from '@utils/index.js';
 
@@ -214,7 +214,9 @@
         // Get parameters from URL (populated by index.html's setup form redirect)
         window.context = urlParams.get('context') || 'relmed';
         window.participantID = urlParams.get('participant_id') || '';
-        window.simulating = window.participantID.includes("simulate") || false;
+        // Auto-play (jsPsych simulate): a participant id containing "simulate", or simulate=1,
+        // which the study website sends for test participants who choose to simulate
+        window.simulating = window.participantID.includes("simulate") || urlParams.get('simulate') === '1';
         window.debug = window.participantID.includes("debug") || window.participantID.includes("TST");
         // Resolves the website's `module_state`, falling back to the older `state` name
         window.last_state = getResumptionState();
@@ -231,7 +233,11 @@
         // website.
         window.session = urlParams.get('session') || '';
         const taskName = urlParams.get('task') || '';
-        window.module = taskName;
+        // A whole module (a sequence of tasks in one sitting, see api/module-registry.js) runs
+        // instead of a single task when `module` is given, e.g. ?module=practice for CoMPACT's
+        // practice session. The module's own config sets each task's session and sequence.
+        const moduleName = urlParams.get('module') || '';
+        window.module = moduleName || taskName;
 
         // Order in which the study runs its reversal sequences, so the website's default
         // "Session N" labels can select one. Week-style labels and raw sequence keys are
@@ -244,7 +250,7 @@
          *
          * The label is whatever the study admin named the session in StudyManagement, so
          * accept mymeds' default ("Session 1"), RELMED-style week labels ("Week 0"), and the
-         * raw keys ("wk0", "screening"). Availability comes from the registry rather than a
+         * raw keys ("wk0", "practice"). Availability comes from the registry rather than a
          * hand-maintained list here, so adding a sequence there is enough.
          *
          * @param {string} label - The session label from the URL
@@ -255,11 +261,12 @@
             const sequences = getTask(taskName).sequences || {};
             const normalized = label.trim().toLowerCase().replace(/[\s_-]+/g, '');
 
-            // Raw sequence key, e.g. "wk0" or "screening"
+            // Raw sequence key, e.g. "wk0" or "practice"
             if (sequences[normalized]) return normalized;
 
-            // mymeds maps its "Training" session onto the screening sequence
-            if (normalized === 'training' && sequences.screening) return 'screening';
+            // mymeds' "Training" session label maps onto the practice sequence (RELMED trial 1's
+            // screening sequence)
+            if (normalized === 'training' && sequences.practice) return 'practice';
 
             // Week label, e.g. "Week 24" -> "wk24"
             const week = normalized.match(/^week(\d+)$/);
@@ -273,6 +280,24 @@
             }
 
             return null;
+        }
+
+        /**
+         * Resolves a session label to a session key without reference to one task, for modules:
+         * "Session 2" -> the 2nd key in sessionOrder, "Week 2" -> "wk2", "Training" ->
+         * "practice", and a raw key (e.g. "wk2", "practice") as is.
+         *
+         * @param {string} label - The session label from the URL
+         * @returns {string} A session key
+         */
+        function resolveSessionKey(label) {
+            const normalized = label.trim().toLowerCase().replace(/[\s_-]+/g, '');
+            if (normalized === 'training') return 'practice';
+            const week = normalized.match(/^week(\d+)$/);
+            if (week) return `wk${week[1]}`;
+            const session = normalized.match(/^session(\d+)$/);
+            if (session) return sessionOrder[parseInt(session[1], 10) - 1] || normalized;
+            return normalized;
         }
 
         /**
@@ -290,7 +315,7 @@
             return [
                 sessionCount ? `"Session 1"-"Session ${sessionCount}"` : null,
                 weekLabels.length ? weekLabels.join(', ') : null,
-                keys.includes('screening') ? '"Training"' : null,
+                keys.includes('practice') ? '"Training"' : null,
                 `or a sequence key (${keys.join(', ')})`
             ].filter(Boolean).join(', ');
         }
@@ -319,8 +344,8 @@
                 // provides - otherwise createTaskTimeline throws deep in the call stack for a
                 // missing task, and an unrecognized context fails silently later (saveDataREDCap
                 // only saves data for "relmed"/"prolific" contexts).
-                if (!taskName) {
-                    throw new Error('Missing "task" URL parameter. Launch this page via index.html rather than directly.');
+                if (!taskName && !moduleName) {
+                    throw new Error('Missing "task" (or "module") URL parameter. Launch this page via index.html rather than directly.');
                 }
                 if (window.context !== 'relmed' && window.context !== 'prolific') {
                     throw new Error(`Missing or unrecognized "context" URL parameter ("${window.context}"). Expected "relmed" (also used for mymeds) or "prolific".`);
@@ -329,6 +354,38 @@
                 // is fatal for every task even though only reversal maps it to a sequence.
                 if (!window.session) {
                     throw new Error('Missing "session" URL parameter. Launch this page via index.html rather than directly.');
+                }
+
+                if (moduleName) {
+                    const module = getModule(moduleName); // throws a clear error for an unknown module
+                    // The website's session label decides every task's session variant: PILT's
+                    // and reversal's sequences, Robot Factory's runes. Every task in the module
+                    // that has session variants must have this one: a task without it would build
+                    // an empty timeline and silently contribute nothing.
+                    const sessionKey = resolveSessionKey(window.session);
+                    const lacking = module.elements
+                        .filter((element) => element.type === 'task')
+                        .filter((element) => {
+                            const keys = Object.keys(getTask(element.name).sequences || {});
+                            return keys.length > 0 && !keys.includes(sessionKey);
+                        })
+                        .map((element) => element.name);
+                    if (lacking.length) {
+                        throw new Error(`Unrecognized "session" URL parameter ("${window.session}") for module ${moduleName}: ${[...new Set(lacking)].join(', ')} has no "${sessionKey}" variant.`);
+                    }
+                    const moduleTimeline = await createModuleTimeline(moduleName, { session: sessionKey, sequence: sessionKey });
+                    signalLoadSuccess();
+                    // The module's own elements include its end message, which saves the data
+                    // and ends the task (endExperiment); it carries no bonus of its own.
+                    const fullModuleTimeline = [enterExperiment, ...moduleTimeline];
+                    if (window.simulating) {
+                        await jsPsych.simulate(fullModuleTimeline, "visual", {
+                            default: { data: { rt: 200, speed_up: true, speed_up_factor: 10 } }
+                        });
+                    } else {
+                        await jsPsych.run(fullModuleTimeline);
+                    }
+                    return;
                 }
 
                 // Tasks that vary by session: reversal picks its trial sequence from it, and Robot
@@ -351,6 +408,12 @@
                     taskName === "reversal" ? { sequence }
                     : taskName === "robot_gng" ? { session: sequence, sequence }
                     : {};
+
+                // A single task resumed after an interruption (it has a saved state) that runs
+                // again from its first trial replaces, rather than adds to, its banked bonus
+                if (window.last_state && window.last_state !== 'none') {
+                    dropRestartedTaskBonus(taskName, taskConfig);
+                }
 
                 const timeline = await createTaskTimeline(taskName, taskConfig);
                 console.log('Timeline created:', timeline);

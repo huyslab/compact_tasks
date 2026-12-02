@@ -30,8 +30,40 @@ function deepCopySessionState() {
 }
 
 /**
- * Computes the total bonus payment for the current task
- * Scales performance between minimum and maximum bonus amounts
+ * The bonus a task in a module contributes: what earlier sittings banked in window.session_state
+ * (see updateBonusState) plus what this sitting's jsPsych data adds.
+ *
+ * session_state is the state the website launched this sitting with, and it is never updated
+ * in place: each updateBonusState posts launch state + this sitting's running total, so the
+ * banked amount and the current sitting's data never overlap, however often the state was
+ * saved. A task that adds no trials on resume (Robot Factory is never repeated) contributes its
+ * banked amount alone.
+ *
+ * Reversal is the exception, as in updateBonusState: its banked min and max are not kept, so
+ * its banked earnings cannot be put on the same scale and only this sitting's data counts.
+ *
+ * @param {Object} task - A TaskRegistry entry
+ * @param {string} taskName - The task's task_name (its key in session_state)
+ * @returns {Object|null} {earned, min, max}, or null for a task without a bonus
+ */
+function taskBonusWithBanked(task, taskName) {
+    if (!task || typeof task.computeBonus !== 'function') return null;
+    const current = task.computeBonus();
+    if (!current || typeof current !== 'object') return null;
+
+    const banked = (taskName && taskName !== 'reversal' && window.session_state && window.session_state[taskName]) || {};
+    const value = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+    return {
+        earned: value(banked.earned) + value(current.earned),
+        min: value(banked.min) + value(current.min),
+        max: value(banked.max) + value(current.max)
+    };
+}
+
+/**
+ * Computes the total bonus payment for a module (or a single task run as one)
+ * Scales performance between minimum and maximum bonus amounts, counting what earlier
+ * sittings of an interrupted module banked once each
  * @returns {number} Total bonus amount in GBP
  */
 
@@ -45,23 +77,25 @@ function computeTotalBonus(module) {
     let totalMin = 0;
     let totalMax = 0;
 
+    // Each task_name is counted once, so a banked amount can't be added twice
+    const counted = new Set();
+
     // Iterate over module elements
     for (const element of module.elements) {
         // Check if element is a task
         if (element.type === "task") {
             // Get the task object
             const task = element.__task;
-            
-            // Call the computeBonus function if it exists
-            if (task.computeBonus && typeof task.computeBonus === 'function') {
-                const bonusResult = task.computeBonus();
-                
-                // Handle the result (could be 0, object, or array)
-                if (bonusResult && typeof bonusResult === 'object') {
-                    totalEarned += bonusResult.earned || 0;
-                    totalMin += bonusResult.min || 0;
-                    totalMax += bonusResult.max || 0;
-                }
+            const taskName = (element.config && element.config.task_name) ||
+                (task && task.defaultConfig && task.defaultConfig.task_name) || element.name;
+            if (counted.has(taskName)) continue;
+
+            const bonusResult = taskBonusWithBanked(task, taskName);
+            if (bonusResult) {
+                counted.add(taskName);
+                totalEarned += bonusResult.earned;
+                totalMin += bonusResult.min;
+                totalMax += bonusResult.max;
             }
         }
     }
@@ -79,57 +113,59 @@ function computeTotalBonus(module) {
  * Sends updated bonus data to parent window via postMessage
  */
 
-function updateBonusState(settings) {
-    // Initialize an updated session state object
-    const updated_session_state_obj = deepCopySessionState();
+/**
+ * The tasks whose bonus this sitting has saved, by task_name. Each save posts all of them, so
+ * the session state the website keeps (only the latest post) is always the whole module's.
+ */
+const sittingTasks = new Map();
 
-    // Initialize the task-specific object if it doesn't exist
-    if (!updated_session_state_obj[settings.task_name]) {
-        updated_session_state_obj[settings.task_name] = {
-            earned: 0,
-            min: 0,
-            max: 0
+/**
+ * Posts the session state: what this sitting launched with (window.session_state, never
+ * updated in place; a task that restarts on resume has had its entry dropped), with every task
+ * this sitting has saved replaced by its banked amount plus this sitting's.
+ */
+function postBankedState() {
+    const updated_session_state_obj = deepCopySessionState();
+    for (const [taskName, task] of sittingTasks) {
+        if (!task || typeof task.computeBonus !== 'function') continue;
+        const current = task.computeBonus() || { earned: 0, min: 0, max: 0 };
+        const banked = updated_session_state_obj[taskName] || { earned: 0, min: 0, max: 0 };
+        const value = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+        updated_session_state_obj[taskName] = {
+            ...banked,
+            earned: roundDigits(value(banked.earned) + value(current.earned)),
+            // Reversal's min and max are not banked (see taskBonusWithBanked)
+            ...(taskName !== "reversal" ? {
+                min: roundDigits(value(banked.min) + value(current.min)),
+                max: roundDigits(value(banked.max) + value(current.max))
+            } : {})
         };
     }
-    
-    // Get the previous bonus values from session state for this specific task
-    const prevBonus = {
-        earned: updated_session_state_obj[settings.task_name].earned || 0,
-        min: updated_session_state_obj[settings.task_name].min || 0,
-        max: updated_session_state_obj[settings.task_name].max || 0
-    };
-    console.log(`Last saved bonus for ${settings.task_name}:`, prevBonus);
-
-    // Get task-specific bonus data
-    const taskBonus = settings.__task.computeBonus() || {earned: 0, min: 0, max: 0};
-    
-    // Calculate the new bonus values
-    const newBonus = {
-        earned: prevBonus.earned + taskBonus.earned,
-        min: prevBonus.min + taskBonus.min,
-        max: prevBonus.max + taskBonus.max
-    };
-
-    // Update the task-specific values in the session state
-    updated_session_state_obj[settings.task_name].earned = roundDigits(newBonus.earned);
-    if (settings.task_name !== "reversal") {
-        // For all tasks except reversal, we update the min and max in bonus state
-        updated_session_state_obj[settings.task_name].min = roundDigits(newBonus.min);
-        updated_session_state_obj[settings.task_name].max = roundDigits(newBonus.max);
-    }
-
-    // Send the updated state back to the parent window
-    console.log("To-be-updated bonus:", updated_session_state_obj);
+    console.log("To-be-updated bonus:", JSON.stringify(updated_session_state_obj));
     postToParent({
         session_state: JSON.stringify(updated_session_state_obj)
     });
 }
 
+function updateBonusState(settings) {
+    sittingTasks.set(settings.task_name, settings.__task);
+    postBankedState();
+}
+
 /**
  * jsPsych trial configuration for displaying bonus payment information
  * Shows final bonus amount and handles bonus state updates
+ *
+ * Writes the `bonus_trial` / `bonus_trial_end` states, which a module resumes at (see
+ * moduleResumeIndex), so a reload here doesn't restart the module.
+ *
+ * @param {Object} module - The module (or a single task wrapped as one) whose bonus to show
+ * @param {Object} [options]
+ * @param {boolean} [options.endsExperiment=true] - Whether this is the last screen, so it sends
+ *   endTask (endExperiment) when it finishes. A module's own end message follows its bonus
+ *   screen and sends endTask itself, so modules pass false: the website gets endTask once.
  */
-function bonusTrial(module) {
+function bonusTrial(module, { endsExperiment = true } = {}) {
     return {
         type: jsPsychHtmlButtonResponse,
         css_classes: ['instructions'],
@@ -146,6 +182,17 @@ function bonusTrial(module) {
     choices: ['Continue'],
     data: { trialphase: 'bonus_trial' },
     on_start: () => {
+        // Bank every task's total before the state says the bonus screen was reached, so a
+        // reload here (resumed at bonus_trial, with nothing left to run) pays the same amount;
+        // this also banks tasks that never save a bonus themselves, such as the PILT test.
+        for (const element of module.elements || []) {
+            if (element.type !== "task" || !element.__task || typeof element.__task.computeBonus !== "function") continue;
+            const taskName = (element.config && element.config.task_name) ||
+                (element.__task.defaultConfig && element.__task.defaultConfig.task_name) || element.name;
+            if (!sittingTasks.has(taskName)) sittingTasks.set(taskName, element.__task);
+        }
+        postBankedState();
+
         updateState(`bonus_trial`);
         
         const bonus = computeTotalBonus(module).toFixed(2);
@@ -161,7 +208,7 @@ function bonusTrial(module) {
     on_finish: (data) => {
         updateState('bonus_trial_end');
 
-        endExperiment();
+        if (endsExperiment) endExperiment();
     },
     simulation_options: {
       simulate: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' // Simulate the bonus trial in development mode

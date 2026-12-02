@@ -437,8 +437,10 @@ var jsPsychRobotGNG = (function (jspsych) {
         }
 
         create_simulation_data(trial, simulation_options) {
-            // Half go, half no-go, so simulated runs exercise both branches
-            var made_response = Math.random() < 0.5;
+            // The simulated player takes the correct action, so both go and no-go are exercised
+            // and practice loops that wait for a run of correct answers end as they would for
+            // an attentive participant
+            var made_response = trial.correct_action === "go";
             var rt = made_response
                 ? Math.round(this.jsPsych.randomization.sampleExGaussian(400, 50, 1 / 150, true))
                 : null;
@@ -471,6 +473,9 @@ var jsPsychRobotGNG = (function (jspsych) {
             };
 
             var data = this.jsPsych.pluginAPI.mergeSimulationData(default_data, simulation_options);
+            // A blanket simulation rt (the runner sets rt: 200 for every plugin) must not turn a
+            // simulated no-go into a press
+            if (!made_response) data.rt = null;
             return data;
         }
 

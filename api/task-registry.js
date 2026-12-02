@@ -29,7 +29,7 @@ export const TaskRegistry = {
         session: 'wk0'
     },
     sequences: {
-        screening: '@tasks/card-choosing/sequences/PILT/trial1_screening.js',
+        practice: '@tasks/card-choosing/sequences/PILT/trial1_screening.js', // RELMED trial 1's screening sequence
         wk0: '@tasks/card-choosing/sequences/PILT/trial1_wk0.js',
         wk2: '@tasks/card-choosing/sequences/PILT/trial1_wk2.js',
         wk4: '@tasks/card-choosing/sequences/PILT/trial1_wk4.js',
@@ -160,6 +160,9 @@ export const TaskRegistry = {
   vigour_test: {
     name: 'Vigour Test',
     description: 'A test of knowledge of the stimulus-reward contingencies in the vigour task',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['vigour_test_'],
     createTimeline: createVigourTestTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -186,7 +189,7 @@ export const TaskRegistry = {
       preferredOrientation: "landscape"
     },
     sequences: {
-        screening: '@tasks/reversal/sequences/trial1_screening.js',
+        practice: '@tasks/reversal/sequences/trial1_screening.js', // RELMED trial 1's screening sequence
         wk0: '@tasks/reversal/sequences/trial1_wk0.js',
         wk2: '@tasks/reversal/sequences/trial1_wk2.js',
         wk4: '@tasks/reversal/sequences/trial1_wk4.js',
@@ -230,12 +233,15 @@ export const TaskRegistry = {
       session: 'wk0',
       preferredOrientation: "landscape"
     },
-    // The task has two session variants, and both run the identical trial sequence and schedule
-    // of confusing feedback; what differs is the rune alphabet (see SESSION_RUNE_SETS in the
-    // task's utils.js). Both keys therefore point at the one sequence file.
+    // The two study sessions run the identical trial sequence and schedule of confusing
+    // feedback; what differs is the rune alphabet (see SESSION_RUNE_SETS in the task's
+    // utils.js), so both keys point at the one sequence file. The practice session has its own,
+    // short and easy sequence.
     sequences: {
         wk0: '@tasks/robot-factory/sequences/trial_sequence.js',
         wk2: '@tasks/robot-factory/sequences/trial_sequence.js',
+        // Short, easy version: 40 trials, 4 runes, no misleading feedback
+        practice: '@tasks/robot-factory/sequences/practice_sequence.js',
     },
     requirements: {
       css: ['@tasks/robot-factory/styles.css'],
@@ -286,6 +292,9 @@ export const TaskRegistry = {
   vigour: {
     name: 'Vigour Task',
     description: 'A task measuring instrumental action vigour as a function of reward rate',
+    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
+    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
+    restartsOnResume: true,
     createTimeline: createVigourTimeline,
     computeBonus: () => computeRelativePiggyTasksBonus('vigour_trial'), 
     defaultConfig: {
@@ -306,6 +315,12 @@ export const TaskRegistry = {
   PIT: {
     name: 'Pavlovian-Instrumental Transfer Task',
     description: 'A task measuring instrumental action vigour in notional extinction, as a function of instrumental reward rate and Pavlovian cues',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['pit_'],
+    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
+    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
+    restartsOnResume: true,
     createTimeline: createPITTimeline,
     computeBonus: () => computeRelativePiggyTasksBonus('pit_trial'),
     defaultConfig: {
@@ -352,6 +367,9 @@ export const TaskRegistry = {
   max_press_test: {
     name: 'Max Press Test',
     description: 'A test of maximum key press speed',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['max_press_rate_'],
     createTimeline: createMaxPressTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -374,6 +392,9 @@ export const TaskRegistry = {
   pavlovian_lottery: {
     name: 'Pavlovian Conditioning Lottery',
     description: 'A lottery task for conditioning Pavlovian associations between visual cues and monetary rewards',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: ['pavlovian_lottery_', 'prepilt_conditioning_'],
     createTimeline: createPavlovianLotteryTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
@@ -468,6 +489,9 @@ export const TaskRegistry = {
   acceptability_judgment: {
     name: 'Acceptability Judgment',
     description: 'Measure participant acceptability of a preceding task',
+    // The prefixes of the state names this task writes, so a module can tell which task a
+    // saved state belongs to when it resumes (see createModuleTimeline).
+    statePrefixes: [],
     createTimeline: createAcceptabilityTimeline,
     computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {

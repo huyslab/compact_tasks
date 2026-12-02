@@ -79,36 +79,74 @@ test('a participant interrupted part way through does not repeat the task', asyn
   expect(lengths.resumed).toBe(0);
 });
 
-test('practice: one go per robot, then a mixed block capped at 50 practice trials', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'Desktop Chrome', 'one project is sufficient for practice structure');
-  test.setTimeout(300000);
-
-  // Simulation always presses "go" (see issue #10), so the no-go robots are never right
-  // five times running and the mixed block has to stop at the cap.
-  await page.goto('/experiment.html?participant_id=simulate_practice_cap&context=relmed&task=robot_gng&session=Session%201');
-  await expect.poll(
-    () => page.evaluate(() => jsPsych.data.get().filter({ trialphase: 'robot_gng' }).count()),
-    { timeout: 280000 }
-  ).toBeGreaterThan(0);
-
-  const practice = await page.evaluate(() => {
+const practiceSummary = (page) =>
+  page.evaluate(() => {
     const rows = jsPsych.data.get().filter({ trialphase: 'robot_gng_practice' }).values();
+    const mixed = rows.filter((r) => r.practice_phase === 'mixed');
     return {
       intro: rows.filter((r) => r.practice_phase === 'intro').map((r) => r.practice),
-      mixed: rows.filter((r) => r.practice_phase === 'mixed').length,
-      robotsInMixed: [...new Set(rows.filter((r) => r.practice_phase === 'mixed').map((r) => r.practice))].sort(),
+      mixed: mixed.length,
+      robotsInMixed: [...new Set(mixed.map((r) => r.practice))].sort(),
       // Each mixed trial shows its robot's number and expects its robot's action
-      mismatched: rows.filter((r) => r.practice_phase === 'mixed').filter((r) =>
+      mismatched: mixed.filter((r) =>
         r.rune !== String(r.practice) ||
         r.correct_action !== ({ 1: 'go', 2: 'no-go', 3: 'no-go', 4: 'go' })[r.practice]
       ).length,
       capped: jsPsych.data.get().last(1).values()[0].robot_gng_practice_capped,
     };
   });
+
+const waitForMainTask = (page) =>
+  expect.poll(
+    () => page.evaluate(() => jsPsych.data.get().filter({ trialphase: 'robot_gng' }).count()),
+    { timeout: 280000 }
+  ).toBeGreaterThan(0);
+
+test('practice: one go per robot, then a mixed block until five in a row are correct', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'Desktop Chrome', 'one project is sufficient for practice structure');
+  test.setTimeout(300000);
+
+  // The simulated player takes the correct action, so the mixed block ends at the streak
+  await page.goto('/experiment.html?participant_id=simulate_practice_streak&context=relmed&task=robot_gng&session=Session%201');
+  await waitForMainTask(page);
+
+  const practice = await practiceSummary(page);
+  expect(practice.intro).toEqual([1, 2, 3, 4]);
+  expect(practice.mixed).toBe(5);
+  expect(practice.mismatched).toBe(0);
+  expect(practice.capped).toBe(false);
+});
+
+test('practice: a participant who never gets it right is let through at 50 practice trials', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'Desktop Chrome', 'one project is sufficient for practice structure');
+  test.setTimeout(300000);
+
+  // Force the simulated player to press on every robot, so the no-go robots are never right
+  // and the mixed block can only stop at the cap.
+  await page.addInitScript(() => {
+    let plugin;
+    Object.defineProperty(window, 'jsPsychRobotGNG', {
+      configurable: true,
+      get: () => plugin,
+      set: (value) => {
+        const original = value.prototype.create_simulation_data;
+        // Press on every robot; the trial scores the real key press against its own action
+        value.prototype.create_simulation_data = function (trial, options) {
+          const data = original.call(this, trial, options);
+          if (data.rt === null) data.rt = 400;
+          return data;
+        };
+        plugin = value;
+      },
+    });
+  });
+  await page.goto('/experiment.html?participant_id=simulate_practice_cap&context=relmed&task=robot_gng&session=Session%201');
+  await waitForMainTask(page);
+
+  const practice = await practiceSummary(page);
   expect(practice.intro).toEqual([1, 2, 3, 4]);
   expect(practice.intro.length + practice.mixed).toBe(50);
   expect(practice.robotsInMixed).toEqual([1, 2, 3, 4]);
-  expect(practice.mismatched).toBe(0);
   expect(practice.capped).toBe(true);
 });
 
