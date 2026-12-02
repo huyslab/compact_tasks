@@ -331,13 +331,19 @@ function expandConfusingSchedule(nTrials) {
  * @returns {Array<Array<Object>>} One array of trial parameter objects per block
  */
 function buildRobotGNGBlocks(settings, aesthetics) {
-    if (typeof robot_gng_runsheets === 'undefined') {
-        console.error('Robot Factory runsheets not loaded - check the task sequence configuration.');
-        return [];
+    // Without its runsheet the task would show only its finish and bonus screens and report
+    // itself complete with no trials. Throwing here happens while the timeline is built, before
+    // the runner signals a successful load, so the website shows its load-error dialog and the
+    // participant can try again.
+    if (typeof robot_gng_runsheets === 'undefined' || !Array.isArray(robot_gng_runsheets)) {
+        throw new Error('Robot Factory runsheets not loaded - check the task sequence configuration.');
     }
 
     const runsheets = robot_gng_runsheets.slice(0, settings.n_blocks);
-    const nTrials = runsheets.reduce((sum, rs) => sum + rs.robots.length * 4, 0);
+    const nTrials = runsheets.reduce((sum, rs) => sum + (rs.robots ? rs.robots.length : 0) * 4, 0);
+    if (nTrials === 0) {
+        throw new Error('Robot Factory runsheet is empty - check the task sequence configuration.');
+    }
     const confusingSchedule = expandConfusingSchedule(nTrials);
 
     const quartetOrders = chooseQuartetOrders(runsheets, confusingSchedule);

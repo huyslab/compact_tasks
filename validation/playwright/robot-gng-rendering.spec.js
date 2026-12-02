@@ -111,3 +111,18 @@ test('practice: one go per robot, then a mixed block capped at 50 practice trial
   expect(practice.mismatched).toBe(0);
   expect(practice.capped).toBe(true);
 });
+
+test('a missing runsheet fails the launch instead of finishing with no trials', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'Desktop Chrome', 'one project is sufficient for the load-error path');
+
+  // Block the sequence script, as a network failure would
+  await page.route('**/tasks/robot-factory/sequences/**', (route) => route.abort());
+  const posted = [];
+  page.on('console', (m) => { if (m.text().includes('load_successful')) posted.push(m.text()); });
+  await page.goto(launch('Session 1'));
+  await expect(page.getByText('Error Loading Experiment')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/runsheets not loaded/)).toBeVisible();
+  expect(posted).toEqual([]);
+  await expect(page.getByText(/finished the robot factory/i)).toHaveCount(0);
+});
+
