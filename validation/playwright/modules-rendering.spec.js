@@ -72,6 +72,14 @@ test('the session label reaches every task in a module', async ({ page }, testIn
   expect(errors).toEqual([]);
 });
 
+test('a module refuses a session that one of its tasks lacks', async ({ page }, testInfo) => {
+  only(testInfo);
+  // PILT has a practice variant but the PILT test does not, so pilt_to_test cannot run it
+  await page.goto(launch('pilt_to_test', 'practice'));
+  await expect(page.getByText('Error Loading Experiment')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/post_PILT_test has no "practice" variant/)).toBeVisible();
+});
+
 test('a module refuses a session none of its tasks knows', async ({ page }, testInfo) => {
   only(testInfo);
   await page.goto(launch('gng', 'Session 9'));
@@ -135,13 +143,13 @@ test('a resumed Robot Factory keeps the bonus banked before the interruption, on
 test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', async ({ page }, testInfo) => {
   only(testInfo);
   testInfo.setTimeout(300000);
-  // Resumed at the PIT: PILT and vigour are done and banked; PIT banked part of its run.
-  // The bonus must be the banked amounts plus what this sitting adds, each counted once,
-  // which the page can check against its own data for this sitting.
+  // Resumed at the PIT: PILT and vigour are done and banked; PIT banked part of its run before
+  // the interruption. The PIT runs again from its first trial, so its partial banked amount is
+  // replaced by this run's; PILT's and vigour's are kept, each counted once.
   const banked = {
     pilt: { earned: 30, min: 10, max: 50 },
     vigour: { earned: 2, min: 1, max: 3 },
-    PIT: { earned: 0, min: 0, max: 0 },
+    PIT: { earned: 0.4, min: 0.1, max: 0.6 },
   };
   const run = await simulateModule(page, 'pilt_to_test', { state: 'pit_task_start', sessionState: banked });
   expect(run.errors).toEqual([]);
@@ -152,7 +160,9 @@ test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', as
     const sum = { earned: 0, min: 0, max: 0 };
     for (const [taskName, entry] of [['pilt', 'PILT'], ['vigour', 'vigour'], ['PIT', 'PIT']]) {
       const current = getTask(entry).computeBonus();
-      for (const k of Object.keys(sum)) sum[k] += banked[taskName][k] + current[k];
+      // The restarted PIT counts this run only
+      const kept = taskName === 'PIT' ? { earned: 0, min: 0, max: 0 } : banked[taskName];
+      for (const k of Object.keys(sum)) sum[k] += kept[k] + current[k];
     }
     const prop = Math.max(0, Math.min(1, (sum.earned - sum.min) / (sum.max - sum.min)));
     return (prop * (5 - 3) + 3).toFixed(2);

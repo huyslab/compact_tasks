@@ -292,6 +292,9 @@ export const TaskRegistry = {
   vigour: {
     name: 'Vigour Task',
     description: 'A task measuring instrumental action vigour as a function of reward rate',
+    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
+    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
+    restartsOnResume: true,
     createTimeline: createVigourTimeline,
     computeBonus: () => computeRelativePiggyTasksBonus('vigour_trial'), 
     defaultConfig: {
@@ -315,6 +318,9 @@ export const TaskRegistry = {
     // The prefixes of the state names this task writes, so a module can tell which task a
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: ['pit_'],
+    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
+    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
+    restartsOnResume: true,
     createTimeline: createPITTimeline,
     computeBonus: () => computeRelativePiggyTasksBonus('pit_trial'),
     defaultConfig: {

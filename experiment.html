@@ -359,14 +359,19 @@
                 if (moduleName) {
                     const module = getModule(moduleName); // throws a clear error for an unknown module
                     // The website's session label decides every task's session variant: PILT's
-                    // and reversal's sequences, Robot Factory's runes. A session label no task in
-                    // the module recognises is refused, as for single tasks.
+                    // and reversal's sequences, Robot Factory's runes. Every task in the module
+                    // that has session variants must have this one: a task without it would build
+                    // an empty timeline and silently contribute nothing.
                     const sessionKey = resolveSessionKey(window.session);
-                    const knownKeys = new Set(module.elements
+                    const lacking = module.elements
                         .filter((element) => element.type === 'task')
-                        .flatMap((element) => Object.keys(getTask(element.name).sequences || {})));
-                    if (knownKeys.size && !knownKeys.has(sessionKey)) {
-                        throw new Error(`Unrecognized "session" URL parameter ("${window.session}") for module ${moduleName}. Accepted: ${[...knownKeys].join(', ')} (or "Session N" / "Week N").`);
+                        .filter((element) => {
+                            const keys = Object.keys(getTask(element.name).sequences || {});
+                            return keys.length > 0 && !keys.includes(sessionKey);
+                        })
+                        .map((element) => element.name);
+                    if (lacking.length) {
+                        throw new Error(`Unrecognized "session" URL parameter ("${window.session}") for module ${moduleName}: ${[...new Set(lacking)].join(', ')} has no "${sessionKey}" variant.`);
                     }
                     const moduleTimeline = await createModuleTimeline(moduleName, { session: sessionKey, sequence: sessionKey });
                     signalLoadSuccess();

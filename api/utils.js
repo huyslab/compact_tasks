@@ -323,6 +323,22 @@ export async function createModuleTimeline(moduleName, config) {
     if (resumeIndex >= 0) {
         console.log(`Resuming module ${moduleName} at ${module.elements[resumeIndex].name} (state ${window.last_state}).`);
     }
+    // A task that runs again from its first trial when resumed (vigour, PIT) would otherwise
+    // have its bonus counted twice: the partial amount it banked, plus the whole new run. Its
+    // banked amount is dropped, so the new run's replaces it; tasks completed before the
+    // interruption keep theirs.
+    if (resumeIndex >= 0 && module.elements[resumeIndex].type === 'task') {
+        const element = module.elements[resumeIndex];
+        const task = getTask(element.name);
+        const taskName = (element.config && element.config.task_name) ||
+            (task.defaultConfig && task.defaultConfig.task_name) || element.name;
+        if (task.restartsOnResume && window.session_state && window.session_state[taskName]) {
+            console.log(`${taskName} restarts on resume; replacing its banked bonus with this run's.`);
+            const { [taskName]: _dropped, ...rest } = window.session_state;
+            window.session_state = rest;
+        }
+    }
+
     const elements = module.elements.filter((element, index) => index >= resumeIndex);
     if (resumeIndex >= 0 && messages[moduleName]?.resume_message) {
         elements.unshift({ type: "instructions", config: { text: "resume_message" } });
