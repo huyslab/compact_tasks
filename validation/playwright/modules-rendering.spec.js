@@ -129,6 +129,7 @@ test('a resumed Robot Factory keeps the bonus banked before the interruption, on
   expect(run.errors).toEqual([]);
   expect(run.phases).not.toContain('robot_gng');
   expect(run.bonus).toBe('0.70');
+  expect(run.endCalls).toBe(1);
 });
 
 test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', async ({ page }, testInfo) => {
@@ -157,4 +158,32 @@ test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', as
     return (prop * (5 - 3) + 3).toFixed(2);
   }, banked);
   expect(run.bonus).toBe(expected);
+  expect(run.endCalls).toBe(1);
+});
+
+test('reloading at the bonus screen resumes there, with the banked bonus', async ({ page }, testInfo) => {
+  only(testInfo);
+  // All of pilt_to_test's tasks are banked: (33 - 11.5) / (55.5 - 11.5) of £2.00 above £3.00
+  const run = await simulateModule(page, 'pilt_to_test', {
+    state: 'bonus_trial',
+    sessionState: {
+      pilt: { earned: 30, min: 10, max: 50 },
+      vigour: { earned: 2, min: 1, max: 3 },
+      PIT: { earned: 1, min: 0.5, max: 2.5 },
+    },
+  });
+  expect(run.errors).toEqual([]);
+  expect(run.phases.filter((p) => p !== 'instruction')).toEqual(['bonus_trial']);
+  expect(run.bonus).toBe('3.98');
+  expect(run.endCalls).toBe(1);
+});
+
+test('a full gng run ends the task once, after its last screen', async ({ page }, testInfo) => {
+  only(testInfo);
+  testInfo.setTimeout(300000);
+  const run = await simulateModule(page, 'gng');
+  expect(run.errors).toEqual([]);
+  expect(run.phases).toContain('robot_gng');
+  expect(run.phases.indexOf('bonus_trial')).toBeGreaterThan(run.phases.lastIndexOf('robot_gng'));
+  expect(run.endCalls).toBe(1);
 });

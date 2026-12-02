@@ -283,9 +283,14 @@ function statePrefixesOf(module, element) {
 /**
  * Which element of a module a saved state belongs to, by the longest matching state prefix
  * (so `pilt_test_…` is the PILT test's, not PILT's). -1 for a fresh start or an unknown state.
+ * The bonus screen's states (`bonus_trial`, `bonus_trial_end`, see bonusTrial) resume at the
+ * bonus element: every task before it is done, and it is shown again before the end message.
  */
 export function moduleResumeIndex(module, lastState) {
     if (typeof lastState !== 'string' || !lastState || lastState === 'none') return -1;
+    if (lastState.startsWith('bonus_trial')) {
+        return module.elements.findIndex((element) => element.type === 'bonus');
+    }
     let best = -1;
     let bestLength = 0;
     module.elements.forEach((element, index) => {
@@ -332,7 +337,8 @@ export async function createModuleTimeline(moduleName, config) {
             return getMessage(moduleName, element.config.text, { ...module.moduleConfig, ...element.config, ...config });
         }
         if (element.type === "bonus") {
-            return bonusTrial(module);
+            // Not the last screen: the module's end message after it sends endTask
+            return bonusTrial(module, { endsExperiment: false });
         }
         return null;
     });

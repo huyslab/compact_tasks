@@ -162,8 +162,17 @@ function updateBonusState(settings) {
 /**
  * jsPsych trial configuration for displaying bonus payment information
  * Shows final bonus amount and handles bonus state updates
+ *
+ * Writes the `bonus_trial` / `bonus_trial_end` states, which a module resumes at (see
+ * moduleResumeIndex), so a reload here doesn't restart the module.
+ *
+ * @param {Object} module - The module (or a single task wrapped as one) whose bonus to show
+ * @param {Object} [options]
+ * @param {boolean} [options.endsExperiment=true] - Whether this is the last screen, so it sends
+ *   endTask (endExperiment) when it finishes. A module's own end message follows its bonus
+ *   screen and sends endTask itself, so modules pass false: the website gets endTask once.
  */
-function bonusTrial(module) {
+function bonusTrial(module, { endsExperiment = true } = {}) {
     return {
         type: jsPsychHtmlButtonResponse,
         css_classes: ['instructions'],
@@ -195,7 +204,7 @@ function bonusTrial(module) {
     on_finish: (data) => {
         updateState('bonus_trial_end');
 
-        endExperiment();
+        if (endsExperiment) endExperiment();
     },
     simulation_options: {
       simulate: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' // Simulate the bonus trial in development mode
