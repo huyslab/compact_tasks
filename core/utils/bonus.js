@@ -30,8 +30,40 @@ function deepCopySessionState() {
 }
 
 /**
- * Computes the total bonus payment for the current task
- * Scales performance between minimum and maximum bonus amounts
+ * The bonus a task in a module contributes: what earlier sittings banked in window.session_state
+ * (see updateBonusState) plus what this sitting's jsPsych data adds.
+ *
+ * session_state is the state the website launched this sitting with, and it is never updated
+ * in place: each updateBonusState posts launch state + this sitting's running total, so the
+ * banked amount and the current sitting's data never overlap, however often the state was
+ * saved. A task that adds no trials on resume (Robot Factory is never repeated) contributes its
+ * banked amount alone.
+ *
+ * Reversal is the exception, as in updateBonusState: its banked min and max are not kept, so
+ * its banked earnings cannot be put on the same scale and only this sitting's data counts.
+ *
+ * @param {Object} task - A TaskRegistry entry
+ * @param {string} taskName - The task's task_name (its key in session_state)
+ * @returns {Object|null} {earned, min, max}, or null for a task without a bonus
+ */
+function taskBonusWithBanked(task, taskName) {
+    if (!task || typeof task.computeBonus !== 'function') return null;
+    const current = task.computeBonus();
+    if (!current || typeof current !== 'object') return null;
+
+    const banked = (taskName && taskName !== 'reversal' && window.session_state && window.session_state[taskName]) || {};
+    const value = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+    return {
+        earned: value(banked.earned) + value(current.earned),
+        min: value(banked.min) + value(current.min),
+        max: value(banked.max) + value(current.max)
+    };
+}
+
+/**
+ * Computes the total bonus payment for a module (or a single task run as one)
+ * Scales performance between minimum and maximum bonus amounts, counting what earlier
+ * sittings of an interrupted module banked once each
  * @returns {number} Total bonus amount in GBP
  */
 
@@ -45,23 +77,25 @@ function computeTotalBonus(module) {
     let totalMin = 0;
     let totalMax = 0;
 
+    // Each task_name is counted once, so a banked amount can't be added twice
+    const counted = new Set();
+
     // Iterate over module elements
     for (const element of module.elements) {
         // Check if element is a task
         if (element.type === "task") {
             // Get the task object
             const task = element.__task;
-            
-            // Call the computeBonus function if it exists
-            if (task.computeBonus && typeof task.computeBonus === 'function') {
-                const bonusResult = task.computeBonus();
-                
-                // Handle the result (could be 0, object, or array)
-                if (bonusResult && typeof bonusResult === 'object') {
-                    totalEarned += bonusResult.earned || 0;
-                    totalMin += bonusResult.min || 0;
-                    totalMax += bonusResult.max || 0;
-                }
+            const taskName = (element.config && element.config.task_name) ||
+                (task && task.defaultConfig && task.defaultConfig.task_name) || element.name;
+            if (counted.has(taskName)) continue;
+
+            const bonusResult = taskBonusWithBanked(task, taskName);
+            if (bonusResult) {
+                counted.add(taskName);
+                totalEarned += bonusResult.earned;
+                totalMin += bonusResult.min;
+                totalMax += bonusResult.max;
             }
         }
     }

@@ -89,3 +89,72 @@ for (const [module, session] of [['practice', 'practice'], ['pilt_to_test', 'Ses
     expect(errors).toEqual([]);
   });
 }
+
+// Runs a module to the end in simulation (auto-play) and reports what it did: the bonus the
+// bonus screen showed, the trial phases that ran, and how often it ended the task. Ending is
+// counted from endExperiment's log line: on 127.0.0.1 saveDataREDCap skips posting to the
+// parent (development mode), so the endTask message itself is not observable here.
+const simulateModule = async (page, module, { state = '', sessionState = null } = {}) => {
+  const logs = [];
+  const errors = [];
+  page.on('console', (m) => logs.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  const extra = '&simulate=1' +
+    (state ? `&module_state=${encodeURIComponent(state)}` : '') +
+    (sessionState ? `&session_state=${encodeURIComponent(JSON.stringify(sessionState))}` : '');
+  await page.goto(launch(module, 'Session 1', extra));
+  await expect(page.getByText('Thank you for participating!')).toBeVisible({ timeout: 240000 });
+  const run = await page.evaluate(() => {
+    const data = jsPsych.data.get().values();
+    return {
+      bonus: data.find((d) => d.trialphase === 'bonus_trial')?.bonus,
+      phases: data.map((d) => d.trialphase).filter(Boolean),
+    };
+  });
+  return {
+    ...run,
+    endCalls: logs.filter((l) => l.includes('Experiment finished. Sending final data')).length,
+    errors,
+  };
+};
+
+test('a resumed Robot Factory keeps the bonus banked before the interruption, once', async ({ page }, testInfo) => {
+  only(testInfo);
+  // Robot Factory is not repeated on resume, so this sitting adds nothing to the banked
+  // £0.90 of £-0.50..£1.50: (0.90 + 0.50) / 2.00 of the module's £1.00
+  const run = await simulateModule(page, 'gng', {
+    state: 'robot_gng_block_1_trial_40',
+    sessionState: { robot_gng: { earned: 0.9, min: -0.5, max: 1.5 } },
+  });
+  expect(run.errors).toEqual([]);
+  expect(run.phases).not.toContain('robot_gng');
+  expect(run.bonus).toBe('0.70');
+});
+
+test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', async ({ page }, testInfo) => {
+  only(testInfo);
+  testInfo.setTimeout(300000);
+  // Resumed at the PIT: PILT and vigour are done and banked; PIT banked part of its run.
+  // The bonus must be the banked amounts plus what this sitting adds, each counted once,
+  // which the page can check against its own data for this sitting.
+  const banked = {
+    pilt: { earned: 30, min: 10, max: 50 },
+    vigour: { earned: 2, min: 1, max: 3 },
+    PIT: { earned: 0, min: 0, max: 0 },
+  };
+  const run = await simulateModule(page, 'pilt_to_test', { state: 'pit_task_start', sessionState: banked });
+  expect(run.errors).toEqual([]);
+  expect(run.phases).not.toContain('vigour_trial');
+  expect(run.phases).toContain('pit_trial');
+  const expected = await page.evaluate(async (banked) => {
+    const { getTask } = await import('/api/utils.js');
+    const sum = { earned: 0, min: 0, max: 0 };
+    for (const [taskName, entry] of [['pilt', 'PILT'], ['vigour', 'vigour'], ['PIT', 'PIT']]) {
+      const current = getTask(entry).computeBonus();
+      for (const k of Object.keys(sum)) sum[k] += banked[taskName][k] + current[k];
+    }
+    const prop = Math.max(0, Math.min(1, (sum.earned - sum.min) / (sum.max - sum.min)));
+    return (prop * (5 - 3) + 3).toFixed(2);
+  }, banked);
+  expect(run.bonus).toBe(expected);
+});
