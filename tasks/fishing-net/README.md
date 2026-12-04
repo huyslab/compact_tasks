@@ -1,0 +1,209 @@
+# Fishing Net Task
+
+## Overview
+
+Port of Eleanor Holton et al.'s (*Nature Human Behaviour*, 2024) incremental goal-pursuit ("fishing net") and interleaved spatial working-memory/attention task for jsPsych 8 and the CoMPACT task battery.
+
+Participants captain a submarine trying to fill as many fishing nets as possible within a fixed number of catches (`n_trials: 100` by default). Each block corresponds to one net with a hidden-until-seen target bar size (`goal_size`). Filling `bucket_contents > goal_size` completes the net and earns `+1` money bag toward the bonus payment.
+
+### Block & Trial Lifecycle
+
+1. **Block start (`phase: 'start_block'`)**: Introduces the new fishing spot and shows the empty net bar at target width `goal_size`.
+2. **Spatial attention subtask (`include_spatial: true`, default every trial via `spatial_task_interval: 0`)**:
+   - **Go screen**: `"Ready to find the creatures?"` + **Go** button (self-paced).
+   - **Flash**: `200 ms` blank oval ocean, then `500 ms` simultaneous flash of all 3 creatures at schedule coordinates `[creature_x, creature_y]`.
+   - **Recall**: Sequential 3-probe spatial recall (`1/3`, `2/3`, `3/3`) in randomized order with a top-left creature badge; participant clicks/taps where each flashed. CoMPACT's soft deadline applies per probe (`4000 ms` warn / `6000 ms` extend when `enforce_response_deadline: true`).
+3. **Fishing choice (`subphase: 'decision'`)**:
+   - Three creatures ordered vertically by `fish_choice_height`, `oct_choice_height`, `crab_choice_height` alongside flat bars (`SCALE_MAX_UNITS = 84` across `100cqw`, green positive / crimson negative).
+   - **Persist** (choose current creature): adds or subtracts `chosen_offer` (floored at `0`).
+   - **Switch** (choose a different creature): forfeits prior net contents and restarts the net with `chosen_offer` (floored at `0`).
+   - Enforces the soft deadline when `enforce_response_deadline: true`.
+4. **Net update (`subphase: 'update_1'` → `'update_2'`, `2000 ms`)**: Displays the caught creature inside the net at `[creature_x, creature_y]` (or centered when `include_spatial: false`) while animating the net delta and updated progress.
+5. **Inter-trial prompt (`subphase: 'click_again'`) & Block completion (`phase: 'finish_block'`)**:
+   - If the net is not yet full and catches remain, shows `"Click to fish again"` (`"Tap to fish again"` on touch) before advancing to the next trial's `"Ready to find the creatures?"` screen.
+   - If `bucket_contents > goal_size`, celebrates `+1` money bag in `finish_block` and advances to the next block.
+
+### Scoring & Resumption
+
+- **Bonus**: `computeRelativeFishingNetBonus()` returns `{ earned, min: 0, max }`, where `earned` counts completed nets (including any pre-resumption nets) and `max` is the exact DP upper bound (`computeMaxPossibleNets()`) over the active schedule and `n_trials`.
+- **Mid-session resumption**: Progress is saved via `updateState()` on trial completion (`fishing_net_block_...`) and block finish. When resumed via `module_state` / `state`, `createFishingNetTimeline()` skips instructions/practice, shows a short `"Welcome back!"` screen, restores net/trial state, and adds prior completed nets into bonus computation.
+
+## File Structure
+
+- `index.js`: Entry point re-exporting `timeline.js` and `utils.js`.
+- `timeline.js`: Builds the jsPsych timeline (`createFishingNetTimeline`) and computes normalized bonus scores (`computeRelativeFishingNetBonus`). Handles schedule loading, resumption, REDCap saves (every 25 trials and on finish), and warning tracking.
+- `instructions.js`: Dynamically builds HTML/CSS/SVG instruction pages, 1 spatial warm-up trial, 12-trial practice across all 3 practice nets (`n_practice_trials: 12`), and a 4-question comprehension quiz with retry/review loop.
+- `plugin-fishing-net.js`: Classic script defining `jsPsychFishingNet` (`type: jsPsychFishingNet`), supporting `start_block`, `trial`, `finish_block`, and `spatial_only` phases, plus `data-only` and `visual` simulation modes.
+- `utils.js`: Pure ES module (`globalThis.FishingNetCore`) with creature sets (`STIMULUS_SETS`), deterministic schedule/session resolution (`resolveFishingNetSchedule`, `resolveFishingNetStimulusSet`), choice state transitions (`stepFishingNetChoice`), spatial summary metrics (`computeSpatialSummary`), and shared SVG stage renderer (`renderFishingStageHTML`).
+- `styles.css`: Responsive container-query stage styling (`.fn-*`), oval submarine window (`.fn-sub-window`), flat sharp bars, and mobile touch targets.
+- `sequences/`: Pre-converted schedule bundles (`schedule_01.js`–`schedule_05.js` and `practice.js`).
+
+## Using the Task via the Battery API
+
+Include the plugin script in `<head>` alongside jsPsych core files (CSS and schedule scripts are loaded automatically by `createTaskTimeline()`):
+
+```html
+<script src="tasks/fishing-net/plugin-fishing-net.js"></script>
+```
+
+Create the task timeline with `createTaskTimeline('fishing_net', config)`:
+
+```javascript
+import { createTaskTimeline } from './api/index.js';
+
+const timeline = await createTaskTimeline('fishing_net', {
+    n_trials: 100,
+    spatial_task_interval: 0,
+    enforce_response_deadline: true
+});
+```
+
+### Configuration Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `task_name` | `'fishing_net'` | Prefix for `trialphase`, `updateState()`, and warning counters. |
+| `n_trials` | `100` | Maximum choice trials in the main task. |
+| `sequence` | `'schedule_03'` | Pre-generated schedule (`'schedule_01'`–`'schedule_05'`), or `'participant_random'` (also `'random'` / `'auto'`) for deterministic 1-of-5 participant assignment. |
+| `participant_id` | `window.participantID` | Optional participant identifier used to seed `'participant_random'` schedule assignment (override `participant_id` in config or set `window.participantID`). |
+| `stimulus_set` | `'set_1'` | Creature trio: `'set_1'` (fish, octopus, crab), `'set_2'` (seahorse, sea turtle, starfish), or `'session'` to switch across sessions. |
+| `session` | `window.session` | Session label used when `stimulus_set` is `'session'` (empty / `'1'` / `'Session 1'` / `'wk0'` / `'screening'` → `set_1`; later sessions → `set_2`). |
+| `spatial_task_interval` | `0` | Spatial check cadence: `0` = every trial, `k > 0` = every `k + 1` trials (e.g. `1` = every other trial), `null` / `-1` / `false` = disabled. |
+| `enforce_response_deadline` | `true` | Enforces CoMPACT soft deadlines (`default_response_deadline` / `long_response_deadline`) on spatial recall probes and fishing choices. |
+| `default_response_deadline` | `4000` | Global battery deadline (ms) when participant has not exceeded warning limits (`canBeWarned()`). |
+| `long_response_deadline` | `6000` | Global battery extended deadline (ms) after warning limits. |
+| `include_instructions` | `true` | Includes HTML/SVG instructions, spatial warm-up (when spatial enabled), compact practice, and 4-item comprehension quiz. |
+| `n_practice_trials` | `12` | Cap on practice choice trials across the 3 practice nets (`goal_size`: `59`, `39`, `15`). |
+| `max_instruction_fails` | `3` | Maximum failed quiz attempts before ending outside `relmed` context. |
+| `preferredOrientation` | `'landscape'` | Gates phones to landscape orientation via `createTaskTimeline()`. |
+
+### Participant-Random Schedule (Fixed Within Participant) & Multi-Session Creature Sets
+
+To assign each participant randomly (but reproducibly) to 1 of the 5 schedules (`schedule_01`–`schedule_05`) while keeping the **same schedule** across both sessions and switching oceanic creatures on Session 2:
+
+```javascript
+// Session 1 (e.g., Session 1 / Week 0)
+const session1Timeline = await createTaskTimeline('fishing_net', {
+    sequence: 'participant_random',
+    participant_id: 'P042',          // Optional if window.participantID = 'P042'
+    stimulus_set: 'session',
+    session: 'Session 1'             // Resolves to set_1 (fish, octopus, crab)
+});
+
+// Session 2 (same participant -> identical schedule, new creatures)
+const session2Timeline = await createTaskTimeline('fishing_net', {
+    sequence: 'participant_random',
+    participant_id: 'P042',          // Same schedule index via deterministic hash
+    stimulus_set: 'session',
+    session: 'Session 2'             // Resolves to set_2 (seahorse, sea turtle, starfish)
+});
+```
+
+You can also test this directly via query parameters on `examples/fishing-net.html` or `experiment.html?task=fishing_net`:
+
+```text
+examples/fishing-net.html?participant_id=P042&session=Session+2&sequence=participant_random&stimulus_set=session
+```
+
+(`examples/fishing-net.html` also accepts `n_trials`, `spatial_task_interval`, `enforce_response_deadline`, `include_instructions`, and `n_practice_trials`.)
+
+## Using `jsPsychFishingNet` Directly
+
+If you assemble a custom jsPsych timeline without `createTaskTimeline()`, load the plugin script, import `utils.js` as an ES module (which registers `globalThis.FishingNetCore`), and link `styles.css`:
+
+```html
+<link rel="stylesheet" href="./core/jspsych/jspsych.css" />
+<link rel="stylesheet" href="./tasks/fishing-net/styles.css" />
+<script src="./core/jspsych/jspsych.js"></script>
+<script src="./tasks/fishing-net/plugin-fishing-net.js"></script>
+<script type="module" src="./tasks/fishing-net/utils.js"></script>
+```
+
+### Standalone Plugin Example
+
+```javascript
+const jsPsych = initJsPsych();
+
+const blockStart = {
+    type: jsPsychFishingNet,
+    phase: 'start_block',
+    stimulus_set: 'set_1',
+    block: 1,
+    goal_size: 34,
+    max_trials: 100
+};
+
+const singleTrial = {
+    type: jsPsychFishingNet,
+    phase: 'trial',
+    stimulus_set: 'set_1',
+    block: 1,
+    trial_in_block: 1,
+    total_trial_number: 1,
+    total_trials_completed: 0,
+    max_trials: 100,
+    blocks_completed: 0,
+    goal_size: 34,
+    prior_bucket_item: 0,
+    prior_bucket_contents: 0,
+    prior_trials_invested: 0,
+    fish_val: 5.5,
+    octopus_val: 6.7,
+    crab_val: 4.7,
+    fish_x: 0.17,
+    fish_y: 0.23,
+    octopus_x: -0.39,
+    octopus_y: 0.46,
+    crab_x: 0.50,
+    crab_y: -0.18,
+    fish_choice_height: -0.2,
+    oct_choice_height: 0.1,
+    crab_choice_height: 0.4,
+    include_spatial: true,
+    response_deadline: 4000,
+    show_warning: true
+};
+
+jsPsych.run([blockStart, singleTrial]);
+```
+
+### Plugin Parameters
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `phase` | `STRING` | `'trial'` | `'start_block'`, `'trial'`, `'finish_block'`, or `'spatial_only'` (spatial warm-up only). |
+| `stimulus_set` | `STRING` | `'set_1'` | `'set_1'` or `'set_2'`. |
+| `is_practice` | `BOOL` | `false` | Disables deadlines when `true`. |
+| `block`, `trial_in_block`, `total_trial_number` | `INT` | `1` | Block and trial counters. |
+| `total_trials_completed`, `blocks_completed` | `INT` | `0` | Completed catches and nets shown in HUD. |
+| `max_trials` | `INT` | `100` | Total catches denominator in HUD; suppresses `"Click/Tap to fish again"` on the final trial. |
+| `goal_size` | `FLOAT` | `36` | Target net bar units (`SCALE_MAX_UNITS = 84`). |
+| `prior_bucket_item`, `prior_bucket_contents`, `prior_trials_invested` | `INT/FLOAT` | `0` | Carry-over net state from prior trial (`prior_bucket_item`: `0` = empty, `1..3` = creature ID). |
+| `fish_val`, `octopus_val`, `crab_val` | `FLOAT` | `6` | Offer magnitudes mapped by creature ID (`1` = first, `2` = second, `3` = third in active `STIMULUS_SETS`). |
+| `fish_x`, `fish_y`, `octopus_x`, `octopus_y`, `crab_x`, `crab_y` | `FLOAT` | preset | Normalized arena flash coordinates `[-1, +1]` (`+y` up). |
+| `fish_choice_height`, `oct_choice_height`, `crab_choice_height` | `FLOAT` | `0.4 / 0.1 / -0.2` | Vertical option order (`top > middle > bottom`). |
+| `include_spatial` | `BOOL` | `true` | Runs the Go → flash → 3-probe recall sequence before decision when `true`. |
+| `spatial_pre_flash_ms` | `INT` | `200` | Blank pre-flash delay (ms). |
+| `spatial_flash_ms` | `INT` | `500` | Simultaneous creature flash duration (ms). |
+| `update_duration_ms` | `INT` | `2000` | Caught-net update animation duration (`update_1` + `update_2`, ms). |
+| `response_deadline` | `INT` | `0` | Per-probe & decision timeout in ms (`<= 0` = self-paced). |
+| `warning_duration` | `INT` | `1000` | Soft warning toast duration (ms) before advancing on timeout. |
+| `show_warning` | `BOOL` | `true` | Shows `"Didn't catch a response - moving on"` banner once per timed-out trial. |
+| `button_label` | `STRING` | `''` | Optional label override for `start_block` / `finish_block` buttons. |
+
+### Recorded Data Fields (`phase: 'trial'`)
+
+- **Choice & net state**: `choice` (`1`–`3` or `null`), `chosen_creature`, `chosen_offer`, `switch_trial` (`0`/`1`/`null`), `bucket_item`, `bucket_contents`, `net_completed`, `trials_invested`, `rt`, `pointer_type`, `click_again_rt`, `response_deadline_warning`.
+- **Spatial probes**: `include_spatial`, `spatial_go_rt`, `spatial_missed_probes`, `spatial_probes` (array of `{ creature, creature_id, probe_index, target_x, target_y, click_x, click_y, error, rt, pointer_type, timed_out? }`), plus block-relative summaries `spatial_goal_error`, `spatial_alt_mean_error`, `spatial_goal_rt`, `spatial_alt_mean_rt` (`null` on first trial of a block or when timed out).
+- **Device telemetry**: `wrong_orientation`, `wrong_orientation_times`, `viewport_width`, `viewport_height`, `viewport_changed`.
+- **Timeline metadata added by `timeline.js`**: `trialphase: settings.task_name`, `schedule`, `stimulus_set`.
+
+## Validation & Testing
+
+```bash
+# Node logic, schedule fidelity, simulation, and multi-session resumption tests
+node --test validation/fishing-net-logic.test.mjs
+
+# Playwright cross-device rendering matrix + real-interaction journey tests
+npx playwright test validation/playwright/fishing-net-rendering.spec.js validation/playwright/fishing-net-journey.spec.js --project="*iPhone*" --project="*Pixel*" --project="*Galaxy*" --project="*iPad*" --project="Desktop Chrome*" --project="Desktop Safari*"
+```
