@@ -39,4 +39,10 @@ export const TASKS = {
     // empty. Requiring a child of the body is what pins this to a real question screen.
     readySelector: '.medq-screen:has(.medq-body > *)',
   },
+  fishing_net: {
+    url: '/examples/fishing-net.html',
+    preferredOrientation: 'landscape',
+    rotateMessageSelector: '.rotate-msg-landscape',
+    readySelector: '.fn-stage[data-live-trial="true"][data-subphase="decision"]',
+  },
 };
