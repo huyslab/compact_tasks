@@ -11,6 +11,7 @@ import { createOpenTextTimeline } from '@tasks/open-text/index.js';
 import { createReversalTimeline, computeRelativeReversalBonus } from '@tasks/reversal/index.js';
 import { createAcceptabilityTimeline } from '@tasks/acceptability-judgment/index.js';
 import { createMedicationQuestionnaireTimeline } from '@tasks/medication-questionnaire/index.js';
+import { createFishingNetTimeline, computeRelativeFishingNetBonus } from '@tasks/fishing-net/index.js';
 
 export const TaskRegistry = {
   PILT: {
@@ -423,6 +424,51 @@ export const TaskRegistry = {
     },
     resumptionRules: {
         enabled: false,
+    }
+  },
+  fishing_net: {
+    name: 'Fishing Net Task',
+    description: 'Incremental goal pursuit task measuring goal persistence and goal-directed selective attention (Holton et al., 2024).',
+    createTimeline: createFishingNetTimeline,
+    computeBonus: computeRelativeFishingNetBonus,
+    defaultConfig: {
+      task_name: 'fishing_net',
+      n_trials: 100,
+      sequence: 'schedule_03',
+      stimulus_set: 'set_1',
+      spatial_task_interval: 0,
+      enforce_response_deadline: true,
+      include_instructions: true,
+      n_practice_trials: 12,
+      max_instruction_fails: 3,
+      preferredOrientation: 'landscape'
+    },
+    sequences: {
+      schedule_01: '@tasks/fishing-net/sequences/schedule_01.js',
+      schedule_02: '@tasks/fishing-net/sequences/schedule_02.js',
+      schedule_03: '@tasks/fishing-net/sequences/schedule_03.js',
+      schedule_04: '@tasks/fishing-net/sequences/schedule_04.js',
+      schedule_05: '@tasks/fishing-net/sequences/schedule_05.js',
+    },
+    requirements: {
+      css: ['@tasks/fishing-net/styles.css'],
+    },
+    resumptionRules: {
+      enabled: true
+    },
+    configOptions: {
+      task_name: "The name of the task as it appears in state/bonus tracking. Default is 'fishing_net'.",
+      n_trials: "Total number of choice trials in the main task. Default is 100.",
+      sequence: "Schedule key ('schedule_01'–'schedule_05') or 'participant_random' for deterministic 1-of-5 participant assignment across sessions. Default is 'schedule_03'.",
+      participant_id: "Optional participant identifier used to seed 'participant_random' schedule assignment (falls back to window.participantID).",
+      stimulus_set: "Oceanic creature set: 'set_1' (fish/octopus/crab), 'set_2' (seahorse/sea turtle/starfish), or 'session' to alternate across sessions. Default is 'set_1'.",
+      session: "Optional session label (e.g. 'Session 1', 'Session 2') used when stimulus_set is 'session' (falls back to window.session).",
+      spatial_task_interval: "Interleaved spatial attention check cadence: 0 = every trial, k > 0 = every k+1 trials, null or < 0 = disabled. Default is 0.",
+      enforce_response_deadline: "Whether to enforce CoMPACT's soft response deadline warnings on spatial recall probes and fishing choices. Default is true.",
+      include_instructions: "Whether to show instructions, compact practice, and comprehension quiz. Default is true.",
+      n_practice_trials: "Maximum number of practice choice trials across the 3 practice nets. Default is 12.",
+      max_instruction_fails: "Maximum failed comprehension attempts before stopping (non-RELMED contexts). Default is 3.",
+      preferredOrientation: "Preferred device orientation on phones ('portrait' or 'landscape'). Default is 'landscape'."
     }
   }
 };
