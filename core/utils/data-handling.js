@@ -11,18 +11,11 @@ import { preventRefresh} from "./participation-validation.js"
  * deployment domain only ever has to be added in one place.
  */
 const ALLOWED_PARENT_ORIGINS = [
-    'http://localhost:3000',
-    'https://relmed.ac.uk',
-    'https://www.relmed.ac.uk',
-    'https://beta.relmed.ac.uk',
-    'https://mymeds.study',
-    'https://www.mymeds.study',
-    'https://mymeds.delosis.com',
-    // CoMPACT: production, the dev site, and its temporary Cloudflare Pages address
+    // CoMPACT: the live site and the dev site
     'https://compactstudy.org.uk',
-    'https://www.compactstudy.org.uk',
     'https://beta.compactstudy.org.uk',
-    'https://compact-upload.pages.dev',
+    // Local development: the website's dev server and its build preview
+    'http://localhost:3000',
     'http://localhost:4173'
 ];
 
@@ -30,9 +23,8 @@ const ALLOWED_PARENT_ORIGINS = [
  * Resolves the origin of the embedding page.
  *
  * document.referrer holds the parent page's URL. Cross-origin referrer policy trims it to
- * the bare origin ("https://mymeds.study/"), but same-origin embedding keeps the full path
- * ("https://mymeds.study/participant") - and the mymeds participant page lives at
- * /participant, not the domain root the way My RELMED does. Parsing out the origin rather
+ * the bare origin ("https://compactstudy.org.uk/"), but same-origin embedding keeps the
+ * full path ("https://compactstudy.org.uk/participant"). Parsing out the origin rather
  * than string-matching the referrer is what makes both cases work.
  *
  * @returns {string|null} The parent origin, or null if it cannot be determined
