@@ -323,6 +323,7 @@ test('computeSpatialSummary and parseFishingNetResumption behave as specified', 
 
     // Session-switched creature sets
     assert.equal(resolveFishingNetStimulusSet({ stimulus_set: 'session' }, 'Session 1'), 'set_1');
+    assert.equal(resolveFishingNetStimulusSet({ stimulus_set: 'session' }, 'practice'), 'set_1');
     assert.equal(resolveFishingNetStimulusSet({ stimulus_set: 'session' }, 'Session 2'), 'set_2');
     assert.equal(getCreatures('set_2')[1].key, 'seahorse');
     assert.equal(getOrderedOptions({ fish_val: 5, octopus_val: 8, crab_val: -2 }, 'set_2')[0].key, 'seahorse');
@@ -618,11 +619,17 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(t100.computeBonus().max, 17);
         assert.equal(t5Other.computeBonus().max, 1);
 
+        const { computeTotalBonus } = await import('../core/utils/index.js');
+        const { getTask } = await import('../api/index.js');
+
         // 8. Resumption checkpoint ordering (#1), resume screen preservation (#3), and single-counted bonus (#4)
         const posted = [];
         globalThis.location.hostname = 'relmed.ac.uk';
         globalThis.parent = { location: { origin: 'http://localhost:3000' }, postMessage(msg) { posted.push(msg); } };
-        globalThis.session_state = { fishing_net: { earned: 3, min: 0, max: 3 } };
+        globalThis.session_state = {
+            pilt: { earned: 10, min: 0, max: 20 },
+            fishing_net: { earned: 3, min: 0, max: 3 }
+        };
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_3_finish_total_21_nets_3';
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
         const tResume = await createTaskTimeline('fishing_net', { n_trials: 27, checkpoint_interval: 5, include_instructions: true });
@@ -639,7 +646,33 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         const sessionStateMsgs = posted.filter((m) => 'session_state' in m).map((m) => JSON.parse(m.session_state));
         assert.ok(sessionStateMsgs.length >= 1);
         assert.deepEqual(sessionStateMsgs[0].fishing_net, { earned: 3, min: 0, max: 3 });
-        assert.deepEqual(globalThis.session_state.fishing_net, { earned: 3, min: 0, max: 3 });
+        assert.deepEqual(sessionStateMsgs[0].pilt, { earned: 10, min: 0, max: 20 });
+        assert.equal(globalThis.session_state.fishing_net, undefined);
+        assert.deepEqual(globalThis.session_state.pilt, { earned: 10, min: 0, max: 20 });
+        assert.equal(
+            computeTotalBonus({
+                elements: [{ type: 'task', name: 'fishing_net', __task: getTask('fishing_net') }],
+                max_bonus: 1.0,
+                min_prop_bonus: 0.0
+            }),
+            1.0
+        );
+
+        // Reloading at fishing_net_finish skips repeating trials and keeps banked bonus intact
+        globalThis.session_state = { fishing_net: { earned: 3, min: 0, max: 3 } };
+        globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_finish';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        const tFinished = await createTaskTimeline('fishing_net', { n_trials: 27, include_instructions: true });
+        assert.equal(tFinished.length, 0);
+        assert.equal(
+            computeTotalBonus({
+                elements: [{ type: 'task', name: 'fishing_net', __task: getTask('fishing_net') }],
+                max_bonus: 1.0,
+                min_prop_bonus: 0.0
+            }),
+            1.0
+        );
+        globalThis.session_state = {};
 
         // 9. Prolific quiz failure limit enforcement (#2) even when window.max_instruction_fails is undefined
         globalThis.location.hostname = 'localhost';

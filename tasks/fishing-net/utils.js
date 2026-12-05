@@ -101,7 +101,7 @@ export function resolveFishingNetStimulusSet(settings, sessionLabel = '') {
     if (raw === 'set_1' || raw === 'set_2') return raw;
     if (raw === 'session') {
         const norm = String(sessionLabel || settings?.session || '').trim().toLowerCase();
-        if (['', '1', '001', 'session 1', 'session1', 'session_1', 'wk0', 'week 0', 'week0', 'screening', 'training'].includes(norm)) {
+        if (['', '1', '001', 'session 1', 'session1', 'session_1', 'wk0', 'week 0', 'week0', 'screening', 'practice', 'training'].includes(norm)) {
             return 'set_1';
         }
         return 'set_2';

@@ -20,14 +20,12 @@ import {
 } from './utils.js';
 import {
     canBeWarned,
-    deepCopySessionState,
     fullscreen_prompt,
     getResumptionState,
     kickOut,
     loadSequence,
-    postToParent,
-    roundDigits,
     saveDataREDCap,
+    updateBonusState,
     updateState
 } from '@utils/index.js';
 
@@ -36,7 +34,7 @@ const instanceRegistry = new Map();
 
 function computeInstanceBonus(instanceConfig) {
     if (!instanceConfig) {
-        return { earned: 0, min: 0, max: 1 };
+        return { earned: 0, min: 0, max: 0 };
     }
     const trials = jsPsych.data.get().filter({
         trial_type: 'fishing-net',
@@ -71,28 +69,12 @@ function resolveBonusTargetInstance(target) {
         }
     }
 
+    if (!target) {
+        return null;
+    }
+
     const candidates = Array.from(instanceRegistry.values());
-    return target
-        ? (candidates.filter((inst) => inst.taskName === target).pop() || null)
-        : (candidates.pop() || null);
-}
-
-function postFishingNetBonusState(settings, instanceConfig) {
-    const updatedSessionState = deepCopySessionState();
-    const bonus = computeInstanceBonus(instanceConfig);
-    const prev = (!instanceConfig.isResumed && updatedSessionState[settings.task_name])
-        ? updatedSessionState[settings.task_name]
-        : { earned: 0, min: 0, max: 0 };
-
-    updatedSessionState[settings.task_name] = {
-        earned: roundDigits((prev.earned || 0) + bonus.earned),
-        min: roundDigits((prev.min || 0) + bonus.min),
-        max: roundDigits((prev.max || 0) + bonus.max)
-    };
-
-    postToParent({
-        session_state: JSON.stringify(updatedSessionState)
-    });
+    return candidates.filter((inst) => inst.taskName === target).pop() || null;
 }
 
 /**
@@ -147,9 +129,22 @@ export async function createFishingNetTimeline(rawSettings = {}) {
     const checkpointInterval = Math.max(1, Number(settings.checkpoint_interval ?? 5));
 
     // Handle mid-task resumption before adding instructions so resumed runs skip onboarding
-    const parsedResume = settings.__task?.resumptionRules?.enabled !== false
-        ? parseFishingNetResumption(getResumptionState(), settings.task_name)
+    const rawLastState = settings.__task?.resumptionRules?.enabled !== false ? getResumptionState() : null;
+    if (rawLastState === `${settings.task_name}_finish`) {
+        console.log(`${settings.task_name} already finished (${rawLastState}); skipping repeat.`);
+        const doneTimeline = [];
+        doneTimeline.computeBonus = () => ({ earned: 0, min: 0, max: 0 });
+        return doneTimeline;
+    }
+    const parsedResume = rawLastState
+        ? parseFishingNetResumption(rawLastState, settings.task_name)
         : null;
+    if (parsedResume && window.session_state && window.session_state[settings.task_name]) {
+        // Fishing Net reconstructs full cumulative earned/max (pre-resumption + this sitting),
+        // so clear any partial banked entry before updateBonusState/computeTotalBonus sums them.
+        const { [settings.task_name]: _dropped, ...rest } = window.session_state;
+        window.session_state = rest;
+    }
 
     const instanceId = `fn_${++nextInstanceCounter}`;
     const instanceConfig = {
@@ -162,6 +157,13 @@ export async function createFishingNetTimeline(rawSettings = {}) {
         isResumed: Boolean(parsedResume)
     };
     instanceRegistry.set(instanceId, instanceConfig);
+    const bonusSettings = {
+        ...settings,
+        __task: {
+            ...(settings.__task || {}),
+            computeBonus: () => computeInstanceBonus(instanceConfig)
+        }
+    };
 
     const maxFails = Number(settings.max_instruction_fails ?? window.max_instruction_fails ?? 3);
     const isKickedOut = () =>
@@ -358,7 +360,7 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                 });
             }
 
-            postFishingNetBonusState(settings, instanceConfig);
+            updateBonusState(bonusSettings);
 
             const blockNumber = curBlock().block;
             const compactContents = Number(runState.bucketContents.toFixed(6));

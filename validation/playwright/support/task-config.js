@@ -29,6 +29,14 @@ export const TASKS = {
     // divs, so requiring one of those is what actually pins this to a real trial.
     readySelector: '.reversal-stimuli:has(#rev-coin-left)',
   },
+  robot_gng: {
+    url: '/examples/robot-gng.html',
+    preferredOrientation: 'landscape',
+    rotateMessageSelector: '.rotate-msg-landscape',
+    // The scene markup is shared by the instruction pages; only a real trial has an active
+    // robot walking into the scanner.
+    readySelector: '.rf-scene .rf-robot[status="active"]',
+  },
   // The questionnaire declares no preferredOrientation - it reads and types equally well
   // either way up - so it is never orientation-gated, and rotateMessageSelector is unused.
   medication_questionnaire: {

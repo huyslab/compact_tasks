@@ -22,6 +22,9 @@ The battery currently includes the following experimental tasks:
 - **Control Task** - Measures control-seeking, information-seeking, and reward-seeking behavior
 - **Fishing Net Task** - Incremental goal-pursuit task measuring goal persistence and goal-directed selective attention (Holton et al., 2024)
 
+### Go/No-Go Tasks
+- **Robot Factory** - Sam Zorowitz's orthogonalised go/no-go task, crossing the action that pays with valence to separate instrumental learning from Pavlovian bias
+
 ### Miscellaneous Tasks
 - **Delay Discounting** - Measures preferences for smaller-sooner vs larger-later monetary rewards
 - **Open Text** - Collects open-ended text responses with customizable time limits and validation
@@ -47,12 +50,14 @@ relmed_task_battery/
 │   ├── medication-questionnaire/ # Touchscreen medication questionnaire
 │   ├── open-text/               # Open text questions
 │   ├── pavlovian-lottery/       # Pavlovian conditioning
-│   └── piggy-banks/             # Vigour and PIT tasks
+│   ├── piggy-banks/             # Vigour and PIT tasks
+│   └── robot-factory/           # Robot Factory go/no-go task
 ├── core/                        # Shared utilities and jsPsych
 │   ├── utils/                   # Common utility functions
 │   └── jspsych/                 # jsPsych library and plugins
 ├── assets/                      # Static resources
 │   ├── images/                  # Task images and stimuli
+│   ├── fonts/                   # Task fonts (Robot Factory runes)
 │   └── sequences/               # Experimental sequences/parameters
 └── examples/                    # Working example HTML files
 ```
@@ -193,6 +198,7 @@ export const ModuleRegistry = {
 - **Delay Discounting**: Requires only core plugins and `styles.css`
 - **Fishing Net**: Requires `plugin-fishing-net.js` and `styles.css` (see [`tasks/fishing-net/README.md`](tasks/fishing-net/README.md))
 - **Medication Questionnaire**: Requires `plugin-medication-question.js` and `styles.css`
+- **Robot Factory**: Requires `plugin-robot-gng.js`, `plugin-robot-instructions.js`, `plugin-robot-comprehension.js` and `styles.css`
 
 ### Task Configuration
 
@@ -272,7 +278,7 @@ Use these exact strings when calling `createTaskTimeline()`:
 - `'PILT'`, `'WM'`, `'post_learning_test'`, `'post_PILT_test'`, `'post_WM_test'`
 - `'delay_discounting'`, `'vigour'`, `'vigour_test'`, `'PIT'` 
 - `'control'`, `'max_press_test'`, `'pavlovian_lottery'`, `'open_text'`
-- `'reversal'`, `'acceptability_judgment'`, `'medication_questionnaire'`, `'fishing_net'`
+- `'reversal'`, `'acceptability_judgment'`, `'medication_questionnaire'`, `'robot_gng'`, `'fishing_net'`
 
 ### Module Names
 
@@ -290,6 +296,7 @@ Complete working examples are available in the `examples/` folder:
 - `delay-discounting.html` - Intertemporal choice task
 - `fishing-net.html` - Fishing net goal-pursuit & spatial attention task
 - `vigour.html` - Action vigour task
+- `robot-gng.html` - Robot Factory go/no-go task
 - And more...
 
 Each example demonstrates proper file loading, API usage, and task configuration for that specific task type.

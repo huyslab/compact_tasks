@@ -435,10 +435,14 @@ export function createPavlovianLotteryTimeline(settings) {
    * Parses window.last_state to find the last completed lottery trial.
    */
   let last_lottery = 0; // Default value for fresh start
-  if (typeof window.last_state === 'string' && (window.last_state.match(/_/g) || []).length >= 2) {
-    const parts = window.last_state.split("_");
-    last_lottery = parseInt(parts[2]) || 0; // Extract trial number, fallback to 0 if parsing fails
-  } else {
+  // Only this task's own states count ("pavlovian_lottery_<n>"): inside a module, last_state can
+  // belong to another task, and e.g. "vigour_task_start" must not be read as a lottery trial.
+  const lotteryState = typeof window.last_state === 'string'
+    ? window.last_state.match(/^pavlovian_lottery_(\d+)$/)
+    : null;
+  if (lotteryState) {
+    last_lottery = parseInt(lotteryState[1], 10) || 0;
+  } else if (window.last_state !== 'none' && window.last_state !== undefined) {
     console.warn("Invalid format for window.last_state. Falling back to default value.");
   }
   
