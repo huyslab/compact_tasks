@@ -26,7 +26,6 @@ export const ALL_FISHING_NET_SCHEDULES = [
     'schedule_01',
     'schedule_02',
     'schedule_03',
-    'schedule_04',
     'schedule_05'
 ];
 
@@ -68,7 +67,7 @@ function hashParticipantSeed(str) {
 
 /**
  * Resolve the schedule key from task settings and participant ID.
- * Passing `sequence: 'participant_random'` deterministically assigns 1-of-5 schedules
+ * Passing `sequence: 'participant_random'` deterministically assigns 1-of-4 verified schedules
  * per participant ID so Session 1 and Session 2 receive the same schedule.
  */
 export function resolveFishingNetSchedule(settings, participantId = '') {

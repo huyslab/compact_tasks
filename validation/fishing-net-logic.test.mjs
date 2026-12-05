@@ -19,21 +19,22 @@ import {
 } from '../tasks/fishing-net/utils.js';
 
 function loadScheduleScripts() {
+    delete globalThis.FISHING_NET_SEQUENCES;
     const seqDir = path.join(process.cwd(), 'tasks', 'fishing-net', 'sequences');
-    for (const key of ['schedule_01', 'schedule_02', 'schedule_03', 'schedule_04', 'schedule_05']) {
+    for (const key of ['schedule_01', 'schedule_02', 'schedule_03', 'schedule_05']) {
         const code = fs.readFileSync(path.join(seqDir, `${key}.js`), 'utf8');
         vm.runInThisContext(code);
     }
     return globalThis.FISHING_NET_SEQUENCES;
 }
 
-test('all 5 schedules load with expected block counts, rows, heights, and coordinates', () => {
+test('all 4 verified schedules load with expected block counts, rows, heights, and coordinates', () => {
+    assert.equal(fs.existsSync(path.join(process.cwd(), 'tasks', 'fishing-net', 'sequences', 'schedule_04.js')), false);
     const sequences = loadScheduleScripts();
     const expectedCounts = {
         schedule_01: 45,
         schedule_02: 45,
         schedule_03: 45,
-        schedule_04: 55,
         schedule_05: 55
     };
 
@@ -99,45 +100,6 @@ test('schedule_03 matches PsychoJS CSVs 1:1 when local PsychoJS folder is presen
                 'fish_choice_height', 'oct_choice_height', 'crab_choice_height'
             ]) {
                 assert.equal(rowObj[col], csvMap[col], `mismatch at block ${blockObj.block} row ${r} col ${col}`);
-            }
-        }
-    }
-});
-
-test('schedule_04 matches subtask_spatial_clean CSVs 1:1 when local PsychoJS folder is present', () => {
-    const psychoDir = path.join(process.cwd(), 'tasks', 'fishing-net', 'PsychoJS', 'subtask_spatial_clean', 'schedules');
-    if (!fs.existsSync(psychoDir)) {
-        return;
-    }
-
-    const sequences = loadScheduleScripts();
-    const s4 = sequences.schedule_04;
-
-    const outerLines = fs.readFileSync(path.join(psychoDir, 'outer_loop.csv'), 'utf8').trim().split(/\r?\n/);
-    assert.equal(s4.length, outerLines.length - 1);
-
-    for (let i = 1; i < outerLines.length; i++) {
-        const [blockNoStr, goalSizeStr, blockPath] = outerLines[i].split(',');
-        const blockObj = s4[i - 1];
-        assert.equal(blockObj.block, Number(blockNoStr));
-        assert.equal(blockObj.goal_size, Number(goalSizeStr));
-
-        const blockCsv = fs.readFileSync(path.join(psychoDir, path.basename(blockPath)), 'utf8').trim().split(/\r?\n/);
-        const headers = blockCsv[0].split(',');
-        assert.equal(blockObj.trials.length, blockCsv.length - 1);
-
-        for (let r = 1; r < blockCsv.length; r++) {
-            const cols = blockCsv[r].split(',');
-            const rowObj = blockObj.trials[r - 1];
-            const csvMap = Object.fromEntries(headers.map((h, idx) => [h, Number(cols[idx])]));
-            assert.equal(rowObj.trial, csvMap.test_trial_no);
-            for (const col of [
-                'crab_val', 'octopus_val', 'fish_val',
-                'crab_x', 'fish_x', 'octopus_x',
-                'crab_y', 'fish_y', 'octopus_y',
-                'fish_choice_height', 'oct_choice_height', 'crab_choice_height'
-            ]) {
-                assert.equal(rowObj[col], csvMap[col], `mismatch at s4 block ${blockObj.block} row ${r} col ${col}`);
             }
         }
     }
@@ -311,7 +273,7 @@ test('computeSpatialSummary and parseFishingNetResumption behave as specified', 
     assert.equal(withTimeout.spatial_alt_mean_error, 0.4);
     assert.equal(withTimeout.spatial_alt_mean_rt, 600);
 
-    // Participant-seeded 1-of-5 schedule is deterministic and identical across sessions
+    // Participant-seeded 1-of-4 schedule is deterministic and identical across sessions
     const assigned = new Set();
     for (let i = 1; i <= 50; i++) {
         const s1 = resolveFishingNetSchedule({ sequence: 'participant_random' }, `sub_${i}`);
@@ -319,7 +281,7 @@ test('computeSpatialSummary and parseFishingNetResumption behave as specified', 
         assert.equal(s1, s2);
         assigned.add(s1);
     }
-    assert.equal(assigned.size, 5);
+    assert.deepEqual([...assigned].sort(), ['schedule_01', 'schedule_02', 'schedule_03', 'schedule_05']);
 
     // Session-switched creature sets
     assert.equal(resolveFishingNetStimulusSet({ stimulus_set: 'session' }, 'Session 1'), 'set_1');
@@ -571,7 +533,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(main4[0].prior_trials_invested, 2);
         assert.ok(bonus4.earned >= 1);
 
-        // 5. Multi-session: same deterministic 1-of-5 schedule across Session 1 & Session 2, distinct creature sets,
+        // 5. Multi-session: same deterministic 1-of-4 schedule across Session 1 & Session 2, distinct creature sets,
         // and programmatic participant_id override without mutating window.participantID
         globalThis.location.search = '?participant_id=debug_sim';
         globalThis.participantID = 'debug_sim';
@@ -706,6 +668,10 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         // 10. Invalid sequence or stimulus_set (including removed 'random'/'auto' aliases) rejects loudly (#8)
         globalThis.context = 'relmed';
         globalThis.max_instruction_fails = 3;
+        await assert.rejects(
+            () => createTaskTimeline('fishing_net', { sequence: 'schedule_04' }),
+            /Invalid fishing_net sequence/
+        );
         await assert.rejects(
             () => createTaskTimeline('fishing_net', { sequence: 'schedule_06' }),
             /Invalid fishing_net sequence/

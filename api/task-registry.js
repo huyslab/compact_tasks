@@ -517,7 +517,6 @@ export const TaskRegistry = {
       schedule_01: '@tasks/fishing-net/sequences/schedule_01.js',
       schedule_02: '@tasks/fishing-net/sequences/schedule_02.js',
       schedule_03: '@tasks/fishing-net/sequences/schedule_03.js',
-      schedule_04: '@tasks/fishing-net/sequences/schedule_04.js',
       schedule_05: '@tasks/fishing-net/sequences/schedule_05.js',
     },
     requirements: {
@@ -529,7 +528,7 @@ export const TaskRegistry = {
     configOptions: {
       task_name: "The name of the task as it appears in state/bonus tracking. Default is 'fishing_net'.",
       n_trials: "Total number of choice trials in the main task. Default is 100.",
-      sequence: "Schedule key ('schedule_01'–'schedule_05') or 'participant_random' for deterministic 1-of-5 participant assignment across sessions. Default is 'schedule_03'.",
+      sequence: "Schedule key ('schedule_01', 'schedule_02', 'schedule_03', 'schedule_05') or 'participant_random' for deterministic 1-of-4 participant assignment across sessions. Default is 'schedule_03'.",
       participant_id: "Optional participant identifier used to seed 'participant_random' schedule assignment (falls back to window.participantID).",
       stimulus_set: "Oceanic creature set: 'set_1' (fish/octopus/crab), 'set_2' (seahorse/sea turtle/starfish), or 'session' to alternate across sessions. Default is 'set_1'.",
       session: "Optional session label (e.g. 'Session 1', 'Session 2') used when stimulus_set is 'session' (falls back to window.session).",
