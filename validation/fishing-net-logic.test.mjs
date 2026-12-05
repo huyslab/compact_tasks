@@ -231,7 +231,9 @@ test('computeMaxPossibleNets and 100-trial simulation on schedule_03', () => {
     const sequences = loadScheduleScripts();
     const s3 = sequences.schedule_03;
 
-    assert.equal(computeMaxPossibleNets(s3, 100), 16);
+    assert.equal(computeMaxPossibleNets(s3, 100), 17);
+    assert.equal(computeMaxPossibleNets(s3, 99, true), 17);
+    assert.equal(computeMaxPossibleNets(s3, 100, false), 16);
 
     // Simulate 100 trials under simple prospective heuristic and ensure exact stop at 100
     let totalTrials = 0;
@@ -528,8 +530,8 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(quiz1.length, 4);
         assert.ok(quiz1.every((q) => q.correct === true));
         assert.equal(bonus1.min, 0);
-        assert.equal(bonus1.max, 16);
-        assert.ok(bonus1.earned > 0 && bonus1.earned <= 16);
+        assert.equal(bonus1.max, 17);
+        assert.ok(bonus1.earned > 0 && bonus1.earned <= 17);
 
         // 2. Interval config: spatial_task_interval = 1 (alternating true/false)
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
@@ -590,6 +592,95 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         const main5b = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
         assert.equal(main5b[0].schedule, expectedSchedule);
         assert.equal(main5b[0].stimulus_set, 'set_2');
+
+        // 6. saveUrlParameters() + stimulus_set=session must record resolved 'set_2' and preserve 'stimulus_set_mode' (#6)
+        const { saveUrlParameters } = await import('../core/utils/index.js');
+        globalThis.location.search = '?participant_id=debug_sim&session=Session+2&stimulus_set=session';
+        globalThis.session = 'Session 2';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        saveUrlParameters();
+        const t6 = await createTaskTimeline('fishing_net', { n_trials: 5, stimulus_set: 'session', session: 'Session 2', include_instructions: false });
+        await globalThis.jsPsych.simulate(t6, 'data-only');
+        const main6 = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
+        assert.equal(main6.length, 5);
+        assert.ok(main6.every((t) => t.stimulus_set === 'set_2' && t.stimulus_set_mode === 'session'));
+
+        // 7. Instance-scoped bonus computation across two coexisting timelines (#7)
+        globalThis.location.search = '?participant_id=debug_sim';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        const t100 = await createTaskTimeline('fishing_net', { n_trials: 100, task_name: 'fn_100', include_instructions: false });
+        const t5Other = await createTaskTimeline('fishing_net', { n_trials: 5, task_name: 'fn_5', include_instructions: false });
+        assert.equal(typeof t5Other.computeBonus, 'function');
+        await globalThis.jsPsych.simulate(t100, 'data-only');
+        const scopedBonus = computeRelativeFishingNetBonus();
+        assert.equal(scopedBonus.max, 17);
+        assert.ok(scopedBonus.earned > 1, `expected > 1 earned nets on 100 trials, got ${scopedBonus.earned}`);
+        assert.equal(t100.computeBonus().max, 17);
+        assert.equal(t5Other.computeBonus().max, 1);
+
+        // 8. Resumption checkpoint ordering (#1), resume screen preservation (#3), and single-counted bonus (#4)
+        const posted = [];
+        globalThis.location.hostname = 'relmed.ac.uk';
+        globalThis.parent = { location: { origin: 'http://localhost:3000' }, postMessage(msg) { posted.push(msg); } };
+        globalThis.session_state = { fishing_net: { earned: 3, min: 0, max: 3 } };
+        globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_3_finish_total_21_nets_3';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        const tResume = await createTaskTimeline('fishing_net', { n_trials: 27, checkpoint_interval: 5, include_instructions: true });
+        await globalThis.jsPsych.simulate(tResume, 'data-only');
+        const stateMsgs = posted.filter((m) => 'state' in m).map((m) => m.state);
+        assert.ok(!stateMsgs.includes('fishing_net_task_resume'), 'resume screen must not overwrite checkpoint');
+        const checkpointIdxs = [];
+        posted.forEach((m, idx) => { if ('state' in m && m.state.startsWith('fishing_net_block_')) checkpointIdxs.push(idx); });
+        assert.ok(checkpointIdxs.length >= 1, 'should emit at least one block/trial checkpoint');
+        for (const cIdx of checkpointIdxs) {
+            const prevDataIdx = posted.slice(0, cIdx).map((m, i) => ('data' in m ? i : -1)).filter((i) => i >= 0).pop();
+            assert.ok(prevDataIdx !== undefined && prevDataIdx === cIdx - 1, 'REDCap save must immediately precede each checkpoint advance');
+        }
+        const sessionStateMsgs = posted.filter((m) => 'session_state' in m).map((m) => JSON.parse(m.session_state));
+        assert.ok(sessionStateMsgs.length >= 1);
+        assert.deepEqual(sessionStateMsgs[0].fishing_net, { earned: 3, min: 0, max: 3 });
+        assert.deepEqual(globalThis.session_state.fishing_net, { earned: 3, min: 0, max: 3 });
+
+        // 9. Prolific quiz failure limit enforcement (#2) even when window.max_instruction_fails is undefined
+        globalThis.location.hostname = 'localhost';
+        globalThis.location.search = '?participant_id=debug_sim';
+        globalThis.context = 'prolific';
+        delete globalThis.max_instruction_fails;
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        const tKick = await createTaskTimeline('fishing_net', {
+            n_trials: 5,
+            spatial_task_interval: null,
+            max_instruction_fails: 3,
+            include_instructions: true
+        });
+        const forceQuizFail = (nodes) => {
+            for (const n of nodes) {
+                if (n?.data?.trialphase === 'fishing_net_quiz_question') {
+                    n.simulation_options = { data: { response: (n.data.correct_index + 1) % 3 } };
+                }
+                if (Array.isArray(n?.timeline)) forceQuizFail(n.timeline);
+            }
+        };
+        forceQuizFail(tKick);
+        await globalThis.jsPsych.simulate(tKick, 'data-only');
+        const kickQuizRows = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_quiz_question' }).values();
+        const kickOutRows = globalThis.jsPsych.data.get().filter({ trialphase: 'kick-out' }).values();
+        const mainAfterKick = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
+        assert.equal(kickQuizRows.length, 12); // 3 failed attempts x 4 questions
+        assert.ok(kickOutRows.length >= 1, 'kick-out trial must run on Prolific after max_instruction_fails');
+        assert.equal(mainAfterKick.length, 0, 'main task must not start after quiz kick-out');
+
+        // 10. Invalid sequence or stimulus_set rejects loudly (#8)
+        globalThis.context = 'relmed';
+        globalThis.max_instruction_fails = 3;
+        await assert.rejects(
+            () => createTaskTimeline('fishing_net', { sequence: 'schedule_06' }),
+            /Invalid fishing_net sequence/
+        );
+        await assert.rejects(
+            () => createTaskTimeline('fishing_net', { stimulus_set: 'set_99' }),
+            /Invalid fishing_net stimulus_set/
+        );
     } finally {
         console.log = origLog;
     }

@@ -301,6 +301,18 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
     for (let step = 1; step <= 3; step++) {
       const stepBadge = page.locator('.fn-probe-step', { hasText: `${step}/3` });
       await expect(stepBadge, `spatial probe ${step}/3 should appear`).toBeVisible({ timeout: 15000 });
+      if (step === 1) {
+        const maskState = await page.evaluate(() => {
+          const mask = document.querySelector('.fn-recall-mask');
+          const scenery = document.querySelector('.fn-ocean-scenery');
+          return {
+            maskOpacity: mask ? getComputedStyle(mask).opacity : null,
+            sceneryOpacity: scenery ? getComputedStyle(scenery).opacity : null,
+          };
+        });
+        expect(maskState.maskOpacity, 'recall visual mask should be active during spatial recall').toBe('1');
+        expect(maskState.sceneryOpacity, 'ocean scenery landmarks should be hidden during spatial recall').toBe('0');
+      }
       const arena = page.locator('#fn-recall-arena');
       const box = await arena.boundingBox();
       const pos = { x: box.width * (0.25 + step * 0.18), y: box.height * 0.5 };
@@ -394,6 +406,11 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
 
   const liveDecision = page.locator('.fn-stage[data-live-trial="true"][data-subphase="decision"]');
   await expect(liveDecision, 'live decision screen should appear').toBeVisible({ timeout: 15000 });
+  const decisionMaskOpacity = await page.evaluate(() => {
+    const mask = document.querySelector('.fn-recall-mask');
+    return mask ? getComputedStyle(mask).opacity : null;
+  });
+  expect(decisionMaskOpacity, 'recall visual mask should be hidden on decision screen').toBe('0');
   const decisionPortholeBox = await page.locator('.fn-porthole').boundingBox();
   expect(
     Math.abs(decisionPortholeBox.y - spatialPortholeBox.y),

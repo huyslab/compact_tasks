@@ -25,8 +25,8 @@ Participants captain a submarine trying to fill as many fishing nets as possible
 
 ### Scoring & Resumption
 
-- **Bonus**: `computeRelativeFishingNetBonus()` returns `{ earned, min: 0, max }`, where `earned` counts completed nets (including any pre-resumption nets) and `max` is the exact DP upper bound (`computeMaxPossibleNets()`) over the active schedule and `n_trials`.
-- **Mid-session resumption**: Progress is saved via `updateState()` on trial completion (`fishing_net_block_...`) and block finish. When resumed via `module_state` / `state`, `createFishingNetTimeline()` skips instructions/practice, shows a short `"Welcome back!"` screen, restores net/trial state, and adds prior completed nets into bonus computation.
+- **Bonus**: `computeRelativeFishingNetBonus()` returns `{ earned, min: 0, max }` scoped to the active/specified timeline instance, where `earned` counts completed nets (including any pre-resumption nets) and `max` is the exact DP upper bound (`computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout)`)—`17` on `schedule_03` (`100` catches) with `enforce_response_deadline: true` and `16` when self-paced (`false`).
+- **Mid-session resumption**: Trial data is saved to REDCap before advancing the host checkpoint (`checkpoint_interval: 5` plus net completions and task finish), so resumption never skips unsaved trials and preserves prior completed nets once in cumulative bonus reporting.
 
 ## File Structure
 
@@ -66,7 +66,7 @@ const timeline = await createTaskTimeline('fishing_net', {
 | `n_trials` | `100` | Maximum choice trials in the main task. |
 | `sequence` | `'schedule_03'` | Pre-generated schedule (`'schedule_01'`–`'schedule_05'`), or `'participant_random'` (also `'random'` / `'auto'`) for deterministic 1-of-5 participant assignment. |
 | `participant_id` | `window.participantID` | Optional participant identifier used to seed `'participant_random'` schedule assignment (override `participant_id` in config or set `window.participantID`). |
-| `stimulus_set` | `'set_1'` | Creature trio: `'set_1'` (fish, octopus, crab), `'set_2'` (seahorse, sea turtle, starfish), or `'session'` to switch across sessions. |
+| `stimulus_set` | `'set_1'` | Creature trio: `'set_1'` (fish, octopus, crab), `'set_2'` (seahorse, sea turtle, starfish), or `'session'` to switch across sessions (each trial records the resolved `stimulus_set` alongside `stimulus_set_mode`). |
 | `session` | `window.session` | Session label used when `stimulus_set` is `'session'` (empty / `'1'` / `'Session 1'` / `'wk0'` / `'screening'` → `set_1`; later sessions → `set_2`). |
 | `spatial_task_interval` | `0` | Spatial check cadence: `0` = every trial, `k > 0` = every `k + 1` trials (e.g. `1` = every other trial), `null` / `-1` / `false` = disabled. |
 | `enforce_response_deadline` | `true` | Enforces CoMPACT soft deadlines (`default_response_deadline` / `long_response_deadline`) on spatial recall probes and fishing choices. |
@@ -196,7 +196,7 @@ jsPsych.run([blockStart, singleTrial]);
 - **Choice & net state**: `choice` (`1`–`3` or `null`), `chosen_creature`, `chosen_offer`, `switch_trial` (`0`/`1`/`null`), `bucket_item`, `bucket_contents`, `net_completed`, `trials_invested`, `rt`, `pointer_type`, `click_again_rt`, `response_deadline_warning`.
 - **Spatial probes**: `include_spatial`, `spatial_go_rt`, `spatial_missed_probes`, `spatial_probes` (array of `{ creature, creature_id, probe_index, target_x, target_y, click_x, click_y, error, rt, pointer_type, timed_out? }`), plus block-relative summaries `spatial_goal_error`, `spatial_alt_mean_error`, `spatial_goal_rt`, `spatial_alt_mean_rt` (`null` on first trial of a block or when timed out).
 - **Device telemetry**: `wrong_orientation`, `wrong_orientation_times`, `viewport_width`, `viewport_height`, `viewport_changed`.
-- **Timeline metadata added by `timeline.js`**: `trialphase: settings.task_name`, `schedule`, `stimulus_set`.
+- **Timeline metadata added by `timeline.js`**: `trialphase: settings.task_name`, `schedule`, `stimulus_set` (resolved creature set shown), `stimulus_set_mode` (requested mode), `fn_instance_id`.
 
 ## Validation & Testing
 

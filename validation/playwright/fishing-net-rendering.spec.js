@@ -53,6 +53,11 @@ defineTaskRenderingTest('fishing-net', {
         };
       });
 
+      const rows = Array.from(document.querySelectorAll('.fn-option-row')).map((row) => {
+        const r = row.getBoundingClientRect();
+        return { width: r.width, height: r.height };
+      });
+
       return {
         targetUnits,
         targetWidth,
@@ -60,12 +65,25 @@ defineTaskRenderingTest('fishing-net', {
         targetBorderRadius: targetStyle.borderRadius,
         targetBoxShadow: targetStyle.boxShadow,
         offers,
+        rows,
       };
     });
 
     expect(scaleMetrics.targetPxPerUnit).toBeGreaterThan(0);
     expect(scaleMetrics.targetBorderRadius).toBe('0px');
     expect(scaleMetrics.targetBoxShadow).toBe('none');
+    expect(scaleMetrics.rows).toHaveLength(3);
+    const refRow = scaleMetrics.rows[0];
+    for (const row of scaleMetrics.rows) {
+      expect(
+        Math.abs(row.width - refRow.width),
+        `choice rows should share equal hit width (${row.width} vs ${refRow.width})`
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(row.height - refRow.height),
+        `choice rows should share equal hit height (${row.height} vs ${refRow.height})`
+      ).toBeLessThanOrEqual(0.5);
+    }
     for (const offer of scaleMetrics.offers) {
       expect(offer.borderRadius).toBe('0px');
       expect(offer.boxShadow).toBe('none');
