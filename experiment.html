@@ -42,6 +42,7 @@
     <script src="tasks/robot-factory/plugin-robot-gng.js"></script>
     <script src="tasks/robot-factory/plugin-robot-instructions.js"></script>
     <script src="tasks/robot-factory/plugin-robot-comprehension.js"></script>
+    <script src="tasks/fishing-net/plugin-fishing-net.js"></script>
 
     
     <!-- Core utilities -->
@@ -334,6 +335,10 @@
             robot_gng: {
                 max_bonus: 1.00,
                 min_prop_bonus: 0.00
+            },
+            fishing_net: {
+                max_bonus: 1.00,
+                min_prop_bonus: 0.00
             }
         };
 
@@ -402,12 +407,41 @@
                 const taskInfo = getTaskInfo(taskName);
                 console.log('Task info:', taskInfo);
 
-                // Reversal selects a week-specific sequence and Robot Factory a session's runes;
-                // vigour uses session as metadata only.
-                const taskConfig =
-                    taskName === "reversal" ? { sequence }
-                    : taskName === "robot_gng" ? { session: sequence, sequence }
-                    : {};
+                // Reversal selects a week-specific sequence, Robot Factory a session's runes, and
+                // fishing_net optionally selects a schedule (?sequence= or matching session, or
+                // 'participant_random') and creature set (?stimulus_set=); vigour uses session as
+                // metadata only.
+                let taskConfig = {};
+                if (taskName === "reversal") {
+                    taskConfig = { sequence };
+                } else if (taskName === "robot_gng") {
+                    taskConfig = { session: sequence, sequence };
+                } else if (taskName === "fishing_net") {
+                    const fishingNetSequences = getTask('fishing_net').sequences || {};
+                    const validFishingNetSequences = [...Object.keys(fishingNetSequences), 'participant_random'];
+                    const validFishingNetSets = ['set_1', 'set_2', 'session'];
+                    taskConfig = { session: window.session };
+                    if (urlParams.has('sequence')) {
+                        const explicitSeq = urlParams.get('sequence');
+                        if (!validFishingNetSequences.includes(explicitSeq)) {
+                            throw new Error(
+                                `Unrecognized "sequence" URL parameter ("${explicitSeq}") for fishing_net. Accepted: ${Object.keys(fishingNetSequences).join(', ')}, participant_random.`
+                            );
+                        }
+                        taskConfig.sequence = explicitSeq;
+                    } else if (fishingNetSequences[window.session]) {
+                        taskConfig.sequence = window.session;
+                    }
+                    if (urlParams.has('stimulus_set')) {
+                        const explicitSet = urlParams.get('stimulus_set');
+                        if (!validFishingNetSets.includes(explicitSet)) {
+                            throw new Error(
+                                `Unrecognized "stimulus_set" URL parameter ("${explicitSet}") for fishing_net. Accepted: set_1, set_2, session.`
+                            );
+                        }
+                        taskConfig.stimulus_set = explicitSet;
+                    }
+                }
 
                 // A single task resumed after an interruption (it has a saved state) that runs
                 // again from its first trial replaces, rather than adds to, its banked bonus

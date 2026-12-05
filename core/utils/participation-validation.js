@@ -180,48 +180,49 @@ function kickOut(settings) {
  * Creates instruction-based kick-out trial for participants who fail comprehension checks
  * Only applies to Prolific context (RELMED participants get more chances)
  * @param {string} task - Task name for tracking instruction failures
- * @returns {Object|undefined} jsPsych trial object or undefined for RELMED context
+ * @param {number} [max_instruction_fails] - Configured max failure limit (falls back to window.max_instruction_fails)
+ * @returns {Object} jsPsych trial object
  */
 
-const createInstructionsKickOut = (task) => {
-    if (window.context == "relmed") {
-        return undefined;
-    } else {
-        return {
-            type: jsPsychHtmlKeyboardResponse,
-            conditional_function: function () {
-                if (jsPsych.data.get().last(1).select(`${task}_instruction_fail`).values[0] >= window.max_instruction_fails) {
-                    return true;
-                } else {
-                    return false;
+const createInstructionsKickOut = (task, max_instruction_fails) => {
+    return {
+        type: jsPsychHtmlKeyboardResponse,
+        conditional_function: function () {
+            if (window.context == "relmed") {
+                return false;
+            }
+            const limit = max_instruction_fails ?? window.max_instruction_fails;
+            if (limit === undefined || limit === null) {
+                return false;
+            }
+            const fails = jsPsych.data.get().last(1).select(`${task}_instruction_fail`).values[0] || 0;
+            return fails >= limit;
+        },
+        css_classes: ['instructions'],
+        timeline: [
+            {
+                stimulus: '...',
+                trial_duration: 200,
+                on_finish: function (data) {
+                    // Save data
+                    saveDataREDCap(3);
+                    // Allow refresh
+                    window.removeEventListener('beforeunload', preventRefresh);
                 }
             },
-            css_classes: ['instructions'],
-            timeline: [
-                {
-                    stimulus: '...',
-                    trial_duration: 200,
-                    on_finish: function (data) {
-                        // Save data
-                        saveDataREDCap(3);
-                        // Allow refresh
-                        window.removeEventListener('beforeunload', preventRefresh);
-                    }
-                },
-                {
-                    stimulus: `<p>Thank you for your time—unfortunately, it seems that the instructions weren’t fully understood, so we won’t be able to proceed with the experiment.</p>
-                    <p>If you believe this is a mistake, please email haoyang.lu@ucl.ac.uk, explaining the circumstances.</p>
-                    <p>Please return this study on <a href="https://app.prolific.com/">Prolific</a>.</p>
-                    <p>You may now close this tab.</p>
-                `
-                }
-            ],
-            choices: ["NO_KEYS"],
-            data: {
-                trialphase: 'kick-out'
+            {
+                stimulus: `<p>Thank you for your time—unfortunately, it seems that the instructions weren’t fully understood, so we won’t be able to proceed with the experiment.</p>
+                <p>If you believe this is a mistake, please email haoyang.lu@ucl.ac.uk, explaining the circumstances.</p>
+                <p>Please return this study on <a href="https://app.prolific.com/">Prolific</a>.</p>
+                <p>You may now close this tab.</p>
+            `
             }
+        ],
+        choices: ["NO_KEYS"],
+        data: {
+            trialphase: 'kick-out'
         }
-    }
+    };
 }
 
 /**

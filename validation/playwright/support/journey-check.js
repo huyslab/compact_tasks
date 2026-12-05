@@ -275,10 +275,191 @@ async function medicationQuestionnaireJourney(page, testInfo, hasTouch) {
   ]);
 }
 
+/**
+ * Drives a real (non-simulate) run of the fishing net task through spatial warm-up,
+ * instructions, compact practice, the 4-question comprehension quiz, and Trial 1 of
+ * schedule_03 (verifying recorded data for spatial probes and decision state).
+ */
+async function fishingNetJourney(page, testInfo, hasTouch) {
+  await passOrientationHint(page, hasTouch);
+
+  // Spatial instructions (3 pages)
+  await expect(page.locator('#jspsych-instructions-next'), 'spatial instructions should appear').toBeVisible({
+    timeout: 15000,
+  });
+  await captureShot(page, testInfo, 'fishing-net', 'instructions');
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#jspsych-instructions-next').click();
+  }
+
+  // Helper to complete 3 spatial recall probes on the current trial
+  const completeSpatialTrial = async () => {
+    const goBtn = page.locator('#fn-go-btn');
+    await expect(goBtn, 'spatial Go button should appear').toBeVisible({ timeout: 15000 });
+    await tapOrClick(goBtn, hasTouch);
+
+    for (let step = 1; step <= 3; step++) {
+      const stepBadge = page.locator('.fn-probe-step', { hasText: `${step}/3` });
+      await expect(stepBadge, `spatial probe ${step}/3 should appear`).toBeVisible({ timeout: 15000 });
+      if (step === 1) {
+        const maskState = await page.evaluate(() => {
+          const mask = document.querySelector('.fn-recall-mask');
+          const scenery = document.querySelector('.fn-ocean-scenery');
+          return {
+            maskOpacity: mask ? getComputedStyle(mask).opacity : null,
+            sceneryOpacity: scenery ? getComputedStyle(scenery).opacity : null,
+          };
+        });
+        expect(maskState.maskOpacity, 'recall visual mask should be active during spatial recall').toBe('1');
+        expect(maskState.sceneryOpacity, 'ocean scenery landmarks should be hidden during spatial recall').toBe('0');
+      }
+      const arena = page.locator('#fn-recall-arena');
+      const box = await arena.boundingBox();
+      const pos = { x: box.width * (0.25 + step * 0.18), y: box.height * 0.5 };
+      if (hasTouch) {
+        await arena.tap({ position: pos });
+      } else {
+        await arena.click({ position: pos });
+      }
+    }
+  };
+
+  // Spatial warm-up trial
+  await completeSpatialTrial();
+
+  // Main fishing rules instructions (4 pages)
+  await expect(page.locator('#jspsych-instructions-next'), 'main fishing instructions should appear').toBeVisible({
+    timeout: 15000,
+  });
+  for (let i = 0; i < 4; i++) {
+    await page.locator('#jspsych-instructions-next').click();
+  }
+
+  // Compact practice loop (12 trials across 3 nets): drive until the first quiz question appears
+  for (let guard = 0; guard < 1200; guard++) {
+    if ((await page.locator('.fn-quiz-choice').count()) > 0) break;
+
+    if ((await page.locator('#fn-start-block-btn').count()) > 0) {
+      await tapOrClick(page.locator('#fn-start-block-btn'), hasTouch);
+    } else if ((await page.locator('#fn-go-btn').count()) > 0) {
+      await tapOrClick(page.locator('#fn-go-btn'), hasTouch);
+    } else if ((await page.locator('#fn-recall-arena:has(#fn-click-marker[hidden])').count()) > 0) {
+      const arena = page.locator('#fn-recall-arena');
+      const box = await arena.boundingBox().catch(() => null);
+      if (box) {
+        const pos = { x: box.width * 0.5, y: box.height * 0.5 };
+        if (hasTouch) {
+          await arena.tap({ position: pos }).catch(() => {});
+        } else {
+          await arena.click({ position: pos }).catch(() => {});
+        }
+      }
+      await page.waitForTimeout(60);
+    } else if ((await page.locator('.fn-option-row').count()) > 0) {
+      const bestIdx = await page.evaluate(() => {
+        const bars = Array.from(document.querySelectorAll('.fn-option-row .fn-offer-bar'));
+        let best = 0;
+        let bestVal = -Infinity;
+        bars.forEach((b, idx) => {
+          const v = parseFloat(b.dataset.signedUnits || '0');
+          if (v > bestVal) {
+            bestVal = v;
+            best = idx;
+          }
+        });
+        return best;
+      });
+      await tapOrClick(page.locator('.fn-option-row').nth(bestIdx), hasTouch);
+    } else if ((await page.locator('#fn-click-again-arena').count()) > 0) {
+      await tapOrClick(page.locator('#fn-click-again-arena'), hasTouch);
+    } else if ((await page.locator('#fn-finish-block-btn').count()) > 0) {
+      await tapOrClick(page.locator('#fn-finish-block-btn'), hasTouch);
+    } else {
+      await page.waitForTimeout(80);
+    }
+  }
+
+  // 4-question comprehension quiz (correct indices: 2, 1, 2, 0)
+  for (const [qIdx, correctIdx] of [2, 1, 2, 0].entries()) {
+    const choices = page.locator('.fn-quiz-choice');
+    await expect(choices.first(), 'quiz choice should appear').toBeVisible({ timeout: 15000 });
+    if (qIdx === 0) {
+      await captureShot(page, testInfo, 'fishing-net', 'quiz');
+    }
+    await tapOrClick(choices.nth(correctIdx), hasTouch);
+  }
+
+  // Ready screen -> start main game
+  const startGameBtn = page.getByRole('button', { name: 'Start game' });
+  await expect(startGameBtn, 'Start game button should appear').toBeVisible({ timeout: 15000 });
+  await tapOrClick(startGameBtn, hasTouch);
+
+  // Main task Block 1 start_block
+  const startBlockBtn = page.locator('#fn-start-block-btn');
+  await expect(startBlockBtn, 'main Block 1 start screen should appear').toBeVisible({ timeout: 15000 });
+  await tapOrClick(startBlockBtn, hasTouch);
+
+  // Main task Block 1 Trial 1: spatial attention + choice (assert zero porthole shift across phases)
+  await expect(page.locator('#fn-go-btn'), 'spatial Go button should appear').toBeVisible({ timeout: 15000 });
+  const spatialPortholeBox = await page.locator('.fn-porthole').boundingBox();
+  await completeSpatialTrial();
+
+  const liveDecision = page.locator('.fn-stage[data-live-trial="true"][data-subphase="decision"]');
+  await expect(liveDecision, 'live decision screen should appear').toBeVisible({ timeout: 15000 });
+  const decisionMaskOpacity = await page.evaluate(() => {
+    const mask = document.querySelector('.fn-recall-mask');
+    return mask ? getComputedStyle(mask).opacity : null;
+  });
+  expect(decisionMaskOpacity, 'recall visual mask should be hidden on decision screen').toBe('0');
+  const decisionPortholeBox = await page.locator('.fn-porthole').boundingBox();
+  expect(
+    Math.abs(decisionPortholeBox.y - spatialPortholeBox.y),
+    `ocean viewport should not shift vertically between spatial (${spatialPortholeBox.y}) and decision (${decisionPortholeBox.y})`
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(decisionPortholeBox.height - spatialPortholeBox.height),
+    'ocean viewport height should stay identical between spatial and decision'
+  ).toBeLessThanOrEqual(0.5);
+
+  if (!hasTouch) {
+    await page.locator('.fn-option-row').first().hover();
+  }
+  await captureShot(page, testInfo, 'fishing-net', 'decision');
+  await tapOrClick(page.locator('.fn-option-row').first(), hasTouch);
+
+  // Wait for Trial 1 net update to finish and "Click/Tap to fish again" prompt to appear
+  const clickAgain = page.locator('#fn-click-again-arena');
+  await expect(clickAgain, 'Click/Tap to fish again prompt should appear after Trial 1 update').toBeVisible({
+    timeout: 15000,
+  });
+  await tapOrClick(clickAgain, hasTouch);
+
+  // Then Trial 2 Go screen should appear (matching PsychoJS double-click inter-trial flow)
+  await expect(page.locator('#fn-go-btn'), 'Trial 2 Go screen should appear after Click to fish again').toBeVisible({
+    timeout: 15000,
+  });
+
+  // Verify Trial 1 recorded jsPsych data matches schedule_03 Block 1 Trial 1
+  const recordedTrial1 = await page.evaluate(() => {
+    const trials = window.jsPsych.data.get().filter({ trialphase: 'fishing_net' }).values();
+    return trials[0] || null;
+  });
+
+  expect(recordedTrial1).toBeTruthy();
+  expect(recordedTrial1.goal_size).toBe(34);
+  expect(recordedTrial1.switch_trial).toBe(0);
+  expect(recordedTrial1.bucket_contents).toBeGreaterThan(0);
+  expect(recordedTrial1.spatial_probes).toHaveLength(3);
+  if (!hasTouch) {
+    expect(recordedTrial1.pointer_type).toBe('mouse');
+  }
+}
+
 const JOURNEYS = {
   vigour: vigourJourney,
   reversal: reversalJourney,
   'medication-questionnaire': medicationQuestionnaireJourney,
+  'fishing-net': fishingNetJourney,
 };
 
 /**
