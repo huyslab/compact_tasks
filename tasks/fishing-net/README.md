@@ -64,7 +64,7 @@ const timeline = await createTaskTimeline('fishing_net', {
 | --- | --- | --- |
 | `task_name` | `'fishing_net'` | Prefix for `trialphase`, `updateState()`, and warning counters. |
 | `n_trials` | `100` | Maximum choice trials in the main task. |
-| `sequence` | `'schedule_03'` | Pre-generated schedule (`'schedule_01'`–`'schedule_05'`), or `'participant_random'` (also `'random'` / `'auto'`) for deterministic 1-of-5 participant assignment. |
+| `sequence` | `'schedule_03'` | Pre-generated schedule (`'schedule_01'`–`'schedule_05'`), or `'participant_random'` for deterministic 1-of-5 participant assignment. |
 | `participant_id` | `window.participantID` | Optional participant identifier used to seed `'participant_random'` schedule assignment (override `participant_id` in config or set `window.participantID`). |
 | `stimulus_set` | `'set_1'` | Creature trio: `'set_1'` (fish, octopus, crab), `'set_2'` (seahorse, sea turtle, starfish), or `'session'` to switch across sessions (each trial records the resolved `stimulus_set` alongside `stimulus_set_mode`). |
 | `session` | `window.session` | Session label used when `stimulus_set` is `'session'` (empty / `'1'` / `'Session 1'` / `'wk0'` / `'screening'` → `set_1`; later sessions → `set_2`). |

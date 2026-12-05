@@ -7,6 +7,7 @@
 
 import { FISHING_NET_PRACTICE } from './sequences/practice.js';
 import {
+    bindScheduleRow,
     getCreatures,
     getOrderedOptions,
     renderFishingStageHTML,
@@ -145,13 +146,8 @@ function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requested
         include_spatial: true,
         data: {
             trialphase: `${settings.task_name}_practice_spatial`,
-            stimulus_set: stimulusSet,
             stimulus_set_mode: requestedStimulusMode,
             ...(instanceId ? { fn_instance_id: instanceId } : {})
-        },
-        on_finish: (data) => {
-            data.stimulus_set = stimulusSet;
-            data.stimulus_set_mode = requestedStimulusMode;
         }
     };
 
@@ -302,159 +298,147 @@ function createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusM
     }));
 
     const state = {
+        blockIdx: 0,
+        rowIdx: 0,
         totalTrials: 0,
         netsCompleted: 0,
-        blockStates: practiceBlocks.map(() => ({
-            bucketItem: 0,
-            bucketContents: 0,
-            trialsInvested: 0,
-            completed: false
-        }))
+        bucketItem: 0,
+        bucketContents: 0,
+        trialsInvested: 0,
+        completed: false
     };
 
-    const timeline = [
-        {
-            type: jsPsychCallFunction,
-            func: () => {
-                state.totalTrials = 0;
-                state.netsCompleted = 0;
-                state.blockStates.forEach((bs) => {
-                    bs.bucketItem = 0;
-                    bs.bucketContents = 0;
-                    bs.trialsInvested = 0;
-                    bs.completed = false;
-                });
-            },
-            data: {
-                trialphase: `${settings.task_name}_practice_reset`,
-                ...(instanceId ? { fn_instance_id: instanceId } : {})
-            }
+    const curBlock = () => practiceBlocks[state.blockIdx];
+    const curRow = () => curBlock().trials[state.rowIdx];
+    const sharedMeta = instanceId ? { fn_instance_id: instanceId } : {};
+
+    const resetNode = {
+        type: jsPsychCallFunction,
+        func: () => {
+            state.blockIdx = 0;
+            state.rowIdx = 0;
+            state.totalTrials = 0;
+            state.netsCompleted = 0;
+            state.bucketItem = 0;
+            state.bucketContents = 0;
+            state.trialsInvested = 0;
+            state.completed = false;
+        },
+        data: {
+            trialphase: `${settings.task_name}_practice_reset`,
+            ...sharedMeta
         }
-    ];
+    };
 
-    practiceBlocks.forEach((pBlock, bIdx) => {
-        const blockIdx = bIdx;
-        const startNode = {
-            timeline: [
-                {
-                    type: jsPsychFishingNet,
-                    phase: 'start_block',
-                    stimulus_set: stimulusSet,
-                    is_practice: true,
-                    block: pBlock.block,
-                    trial_in_block: 0,
-                    total_trial_number: 0,
-                    total_trials_completed: () => state.totalTrials,
-                    max_trials: maxPracticeTrials,
-                    blocks_completed: () => state.netsCompleted,
-                    goal_size: pBlock.goal_size,
-                    button_label: 'Start practice fishing',
-                    data: {
-                        trialphase: `${settings.task_name}_practice_start_block`,
-                        stimulus_set: stimulusSet,
-                        stimulus_set_mode: requestedStimulusMode,
-                        ...(instanceId ? { fn_instance_id: instanceId } : {})
-                    },
-                    on_finish: (data) => {
-                        data.stimulus_set = stimulusSet;
-                        data.stimulus_set_mode = requestedStimulusMode;
-                    }
+    const startNode = {
+        timeline: [
+            {
+                type: jsPsychFishingNet,
+                phase: 'start_block',
+                stimulus_set: stimulusSet,
+                is_practice: true,
+                block: () => curBlock().block,
+                trial_in_block: 0,
+                total_trial_number: 0,
+                total_trials_completed: () => state.totalTrials,
+                max_trials: maxPracticeTrials,
+                blocks_completed: () => state.netsCompleted,
+                goal_size: () => curBlock().goal_size,
+                button_label: 'Start practice fishing',
+                data: {
+                    trialphase: `${settings.task_name}_practice_start_block`,
+                    stimulus_set_mode: requestedStimulusMode,
+                    ...sharedMeta
+                },
+                on_start: () => {
+                    state.bucketItem = 0;
+                    state.bucketContents = 0;
+                    state.trialsInvested = 0;
+                    state.completed = false;
                 }
-            ],
-            conditional_function: () => state.totalTrials < maxPracticeTrials
-        };
+            }
+        ],
+        conditional_function: () => state.totalTrials < maxPracticeTrials
+    };
 
-        const trialNodes = pBlock.trials.slice(0, maxPracticeTrials).map((row, rIdx) => ({
-            timeline: [
-                {
-                    type: jsPsychFishingNet,
-                    phase: 'trial',
-                    stimulus_set: stimulusSet,
-                    is_practice: true,
-                    block: pBlock.block,
-                    trial_in_block: rIdx + 1,
-                    total_trial_number: () => state.totalTrials + 1,
-                    total_trials_completed: () => state.totalTrials,
-                    max_trials: maxPracticeTrials,
-                    blocks_completed: () => state.netsCompleted,
-                    goal_size: pBlock.goal_size,
-                    prior_bucket_item: () => state.blockStates[blockIdx].bucketItem,
-                    prior_bucket_contents: () => state.blockStates[blockIdx].bucketContents,
-                    prior_trials_invested: () => state.blockStates[blockIdx].trialsInvested,
-                    fish_val: row.fish_val,
-                    octopus_val: row.octopus_val,
-                    crab_val: row.crab_val,
-                    fish_x: row.fish_x,
-                    fish_y: row.fish_y,
-                    octopus_x: row.octopus_x,
-                    octopus_y: row.octopus_y,
-                    crab_x: row.crab_x,
-                    crab_y: row.crab_y,
-                    fish_choice_height: row.fish_choice_height,
-                    oct_choice_height: row.oct_choice_height,
-                    crab_choice_height: row.crab_choice_height,
-                    include_spatial: () => shouldRunSpatialTask(state.totalTrials, settings.spatial_task_interval),
-                    data: {
-                        trialphase: `${settings.task_name}_practice_trial`,
-                        stimulus_set: stimulusSet,
-                        stimulus_set_mode: requestedStimulusMode,
-                        ...(instanceId ? { fn_instance_id: instanceId } : {})
-                    },
-                    on_finish: (data) => {
-                        data.stimulus_set = stimulusSet;
-                        data.stimulus_set_mode = requestedStimulusMode;
-                        state.totalTrials += 1;
-                        const bs = state.blockStates[blockIdx];
-                        if (data.choice !== null) {
-                            bs.bucketItem = data.bucket_item;
-                            bs.bucketContents = data.bucket_contents;
-                            bs.trialsInvested = data.trials_invested;
-                            if (data.net_completed) {
-                                bs.completed = true;
-                                state.netsCompleted += 1;
-                            }
+    const trialLoopNode = {
+        timeline: [
+            {
+                type: jsPsychFishingNet,
+                phase: 'trial',
+                stimulus_set: stimulusSet,
+                is_practice: true,
+                ...bindScheduleRow(curBlock, curRow),
+                total_trial_number: () => state.totalTrials + 1,
+                total_trials_completed: () => state.totalTrials,
+                max_trials: maxPracticeTrials,
+                blocks_completed: () => state.netsCompleted,
+                prior_bucket_item: () => state.bucketItem,
+                prior_bucket_contents: () => state.bucketContents,
+                prior_trials_invested: () => state.trialsInvested,
+                include_spatial: () => shouldRunSpatialTask(state.totalTrials, settings.spatial_task_interval),
+                data: {
+                    trialphase: `${settings.task_name}_practice_trial`,
+                    stimulus_set_mode: requestedStimulusMode,
+                    ...sharedMeta
+                },
+                on_finish: (data) => {
+                    state.totalTrials += 1;
+                    state.rowIdx += 1;
+                    if (data.choice !== null) {
+                        state.bucketItem = data.bucket_item;
+                        state.bucketContents = data.bucket_contents;
+                        state.trialsInvested = data.trials_invested;
+                        if (data.net_completed) {
+                            state.completed = true;
+                            state.netsCompleted += 1;
                         }
                     }
                 }
-            ],
-            conditional_function: () => state.totalTrials < maxPracticeTrials && !state.blockStates[blockIdx].completed
-        }));
+            }
+        ],
+        conditional_function: () => state.totalTrials < maxPracticeTrials && state.rowIdx < curBlock().trials.length,
+        loop_function: () => state.totalTrials < maxPracticeTrials && !state.completed && state.rowIdx < curBlock().trials.length
+    };
 
-        const finishNode = {
-            timeline: [
-                {
-                    type: jsPsychFishingNet,
-                    phase: 'finish_block',
-                    stimulus_set: stimulusSet,
-                    is_practice: true,
-                    block: pBlock.block,
-                    trial_in_block: 0,
-                    total_trial_number: () => state.totalTrials,
-                    total_trials_completed: () => state.totalTrials,
-                    max_trials: maxPracticeTrials,
-                    blocks_completed: () => state.netsCompleted,
-                    goal_size: pBlock.goal_size,
-                    prior_bucket_item: () => state.blockStates[blockIdx].bucketItem,
-                    button_label: bIdx === practiceBlocks.length - 1 ? 'Continue to quick quiz' : 'Next practice net',
-                    data: {
-                        trialphase: `${settings.task_name}_practice_finish_block`,
-                        stimulus_set: stimulusSet,
-                        stimulus_set_mode: requestedStimulusMode,
-                        ...(instanceId ? { fn_instance_id: instanceId } : {})
-                    },
-                    on_finish: (data) => {
-                        data.stimulus_set = stimulusSet;
-                        data.stimulus_set_mode = requestedStimulusMode;
-                    }
+    const finishNode = {
+        timeline: [
+            {
+                type: jsPsychFishingNet,
+                phase: 'finish_block',
+                stimulus_set: stimulusSet,
+                is_practice: true,
+                block: () => curBlock().block,
+                trial_in_block: 0,
+                total_trial_number: () => state.totalTrials,
+                total_trials_completed: () => state.totalTrials,
+                max_trials: maxPracticeTrials,
+                blocks_completed: () => state.netsCompleted,
+                goal_size: () => curBlock().goal_size,
+                prior_bucket_item: () => state.bucketItem,
+                button_label: () => (state.blockIdx >= practiceBlocks.length - 1 ? 'Continue to quick quiz' : 'Next practice net'),
+                data: {
+                    trialphase: `${settings.task_name}_practice_finish_block`,
+                    stimulus_set_mode: requestedStimulusMode,
+                    ...sharedMeta
                 }
-            ],
-            conditional_function: () => state.blockStates[blockIdx].completed
-        };
+            }
+        ],
+        conditional_function: () => state.completed
+    };
 
-        timeline.push(startNode, ...trialNodes, finishNode);
-    });
+    const practiceBlocksLoop = {
+        timeline: [startNode, trialLoopNode, finishNode],
+        conditional_function: () => maxPracticeTrials > 0 && practiceBlocks.length > 0,
+        loop_function: () => {
+            state.blockIdx += 1;
+            state.rowIdx = 0;
+            state.completed = false;
+            return state.totalTrials < maxPracticeTrials && state.blockIdx < practiceBlocks.length;
+        }
+    };
 
-    return timeline;
+    return [resetNode, practiceBlocksLoop];
 }
 
 /**

@@ -11,7 +11,7 @@ import { createOpenTextTimeline } from '@tasks/open-text/index.js';
 import { createReversalTimeline, computeRelativeReversalBonus } from '@tasks/reversal/index.js';
 import { createAcceptabilityTimeline } from '@tasks/acceptability-judgment/index.js';
 import { createMedicationQuestionnaireTimeline } from '@tasks/medication-questionnaire/index.js';
-import { createFishingNetTimeline, computeRelativeFishingNetBonus } from '@tasks/fishing-net/index.js';
+import { createFishingNetTimeline, computeRelativeFishingNetBonus, FISHING_NET_DEFAULTS } from '@tasks/fishing-net/index.js';
 
 export const TaskRegistry = {
   PILT: {
@@ -431,18 +431,7 @@ export const TaskRegistry = {
     description: 'Incremental goal pursuit task measuring goal persistence and goal-directed selective attention (Holton et al., 2024).',
     createTimeline: createFishingNetTimeline,
     computeBonus: computeRelativeFishingNetBonus,
-    defaultConfig: {
-      task_name: 'fishing_net',
-      n_trials: 100,
-      sequence: 'schedule_03',
-      stimulus_set: 'set_1',
-      spatial_task_interval: 0,
-      enforce_response_deadline: true,
-      include_instructions: true,
-      n_practice_trials: 12,
-      max_instruction_fails: 3,
-      preferredOrientation: 'landscape'
-    },
+    defaultConfig: { ...FISHING_NET_DEFAULTS },
     sequences: {
       schedule_01: '@tasks/fishing-net/sequences/schedule_01.js',
       schedule_02: '@tasks/fishing-net/sequences/schedule_02.js',

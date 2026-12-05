@@ -670,7 +670,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.ok(kickOutRows.length >= 1, 'kick-out trial must run on Prolific after max_instruction_fails');
         assert.equal(mainAfterKick.length, 0, 'main task must not start after quiz kick-out');
 
-        // 10. Invalid sequence or stimulus_set rejects loudly (#8)
+        // 10. Invalid sequence or stimulus_set (including removed 'random'/'auto' aliases) rejects loudly (#8)
         globalThis.context = 'relmed';
         globalThis.max_instruction_fails = 3;
         await assert.rejects(
@@ -678,7 +678,15 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
             /Invalid fishing_net sequence/
         );
         await assert.rejects(
+            () => createTaskTimeline('fishing_net', { sequence: 'random' }),
+            /Invalid fishing_net sequence/
+        );
+        await assert.rejects(
             () => createTaskTimeline('fishing_net', { stimulus_set: 'set_99' }),
+            /Invalid fishing_net stimulus_set/
+        );
+        await assert.rejects(
+            () => createTaskTimeline('fishing_net', { stimulus_set: 'auto' }),
             /Invalid fishing_net stimulus_set/
         );
     } finally {

@@ -9,6 +9,19 @@
 // PsychoJS spatial_weight = 42 across norm [-1, +1] (width 2.0) -> 84 units across full stage width
 export const SCALE_MAX_UNITS = 84;
 
+export const FISHING_NET_DEFAULTS = {
+    task_name: 'fishing_net',
+    n_trials: 100,
+    sequence: 'schedule_03',
+    stimulus_set: 'set_1',
+    spatial_task_interval: 0,
+    enforce_response_deadline: true,
+    include_instructions: true,
+    n_practice_trials: 12,
+    max_instruction_fails: 3,
+    preferredOrientation: 'landscape'
+};
+
 export const ALL_FISHING_NET_SCHEDULES = [
     'schedule_01',
     'schedule_02',
@@ -61,7 +74,7 @@ function hashParticipantSeed(str) {
 export function resolveFishingNetSchedule(settings, participantId = '') {
     const seq = settings?.sequence;
     if (seq === undefined || seq === null || seq === '') return 'schedule_03';
-    if (['participant_random', 'random', 'auto'].includes(seq)) {
+    if (seq === 'participant_random') {
         const cleanId = String(participantId || 'default_participant').trim();
         const idx = hashParticipantSeed(`fishing_net_schedule:${cleanId}`) % ALL_FISHING_NET_SCHEDULES.length;
         return ALL_FISHING_NET_SCHEDULES[idx];
@@ -86,7 +99,7 @@ export function resolveFishingNetStimulusSet(settings, sessionLabel = '') {
     const raw = settings?.stimulus_set;
     if (raw === undefined || raw === null || raw === '') return 'set_1';
     if (raw === 'set_1' || raw === 'set_2') return raw;
-    if (raw === 'session' || raw === 'auto') {
+    if (raw === 'session') {
         const norm = String(sessionLabel || settings?.session || '').trim().toLowerCase();
         if (['', '1', '001', 'session 1', 'session1', 'session_1', 'wk0', 'week 0', 'week0', 'screening', 'training'].includes(norm)) {
             return 'set_1';
@@ -427,6 +440,44 @@ export function parseFishingNetResumption(lastState, taskName = 'fishing_net') {
 }
 
 /**
+ * Dynamic jsPsychFishingNet parameter getters for the current block & schedule row.
+ *
+ * @param {Function} getBlock
+ * @param {Function} getRow
+ * @returns {Object}
+ */
+export function bindScheduleRow(getBlock, getRow) {
+    return {
+        block: () => getBlock().block,
+        trial_in_block: () => getRow().trial,
+        goal_size: () => getBlock().goal_size,
+        fish_val: () => getRow().fish_val,
+        octopus_val: () => getRow().octopus_val,
+        crab_val: () => getRow().crab_val,
+        fish_x: () => getRow().fish_x,
+        fish_y: () => getRow().fish_y,
+        octopus_x: () => getRow().octopus_x,
+        octopus_y: () => getRow().octopus_y,
+        crab_x: () => getRow().crab_x,
+        crab_y: () => getRow().crab_y,
+        fish_choice_height: () => getRow().fish_choice_height,
+        oct_choice_height: () => getRow().oct_choice_height,
+        crab_choice_height: () => getRow().crab_choice_height
+    };
+}
+
+function renderNetStackHTML(creatureKey) {
+    if (!creatureKey || !CREATURE_SVGS[creatureKey]) {
+        return `<span class="fn-net-stack-layer">${CREATURE_SVGS.net}</span>`;
+    }
+    return `
+        <span class="fn-net-stack-layer">${CREATURE_SVGS.net_back}</span>
+        <span class="fn-net-stack-creature">${CREATURE_SVGS[creatureKey]}</span>
+        <span class="fn-net-stack-layer fn-net-stack-front">${CREATURE_SVGS.net_overlay}</span>
+    `;
+}
+
+/**
  * Convert PsychoPy norm coordinates [-1, 1] (+y up) to CSS percentage coordinates.
  *
  * @param {number} x
@@ -568,11 +619,9 @@ export function renderFishingStageHTML(viewState) {
     const activeNetCreatureId = (subphase === 'update_1' || subphase === 'update_2')
         ? (chosenCreatureId || bucketItem)
         : bucketItem;
-    const netBadgeSVG = activeNetCreatureId && creatures[activeNetCreatureId]
-        ? CREATURE_SVGS[creatures[activeNetCreatureId].key]
-        : '';
-    const netBackSVG = netBadgeSVG ? CREATURE_SVGS.net_back : CREATURE_SVGS.net;
-    const netFrontSVG = netBadgeSVG ? CREATURE_SVGS.net_overlay : '';
+    const netCreatureKey = activeNetCreatureId && creatures[activeNetCreatureId]
+        ? creatures[activeNetCreatureId].key
+        : null;
 
     let netFillHTML = '';
     if (phase === 'finish_block') {
@@ -692,9 +741,7 @@ export function renderFishingStageHTML(viewState) {
         arenaContent = `
             <div class="fn-update-layer">
                 <div class="fn-caught-badge" style="left: ${cPos.leftPct}%; top: ${cPos.topPct}%;">
-                    <span class="fn-caught-net-back">${caughtCreature ? CREATURE_SVGS.net_back : CREATURE_SVGS.net}</span>
-                    <span class="fn-caught-creature">${caughtCreature ? CREATURE_SVGS[caughtCreature.key] : ''}</span>
-                    ${caughtCreature ? `<span class="fn-caught-net">${CREATURE_SVGS.net_overlay}</span>` : ''}
+                    ${renderNetStackHTML(caughtCreature?.key)}
                 </div>
             </div>
         `;
@@ -726,9 +773,7 @@ export function renderFishingStageHTML(viewState) {
     const netHTML = `
         <div class="fn-net-row${netHiddenClass}"${netHiddenAria}>
             <div class="fn-net-icon-wrap" aria-label="Current creature in net">
-                <span class="fn-net-mesh-back">${netBackSVG}</span>
-                <span class="fn-net-creature">${netBadgeSVG}</span>
-                ${netFrontSVG ? `<span class="fn-net-mesh">${netFrontSVG}</span>` : ''}
+                ${renderNetStackHTML(netCreatureKey)}
             </div>
             <div class="fn-net-track">
                 <div class="fn-net-target${phase === 'finish_block' ? ' fn-net-target-complete' : ''}"
@@ -760,6 +805,7 @@ export function renderFishingStageHTML(viewState) {
 // Register globally so classic <script> plugins (plugin-fishing-net.js) can share the exact same logic
 globalThis.FishingNetCore = {
     SCALE_MAX_UNITS,
+    FISHING_NET_DEFAULTS,
     ALL_FISHING_NET_SCHEDULES,
     STIMULUS_SETS,
     CREATURES,
@@ -768,6 +814,7 @@ globalThis.FishingNetCore = {
     getCreatures,
     resolveFishingNetSchedule,
     resolveFishingNetStimulusSet,
+    bindScheduleRow,
     shouldRunSpatialTask,
     getOrderedOptions,
     stepFishingNetChoice,

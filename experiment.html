@@ -338,8 +338,8 @@
                 // (?sequence= or matching session, or 'participant_random') and creature set (?stimulus_set=);
                 // vigour uses session as metadata only.
                 const fishingNetSequences = getTask('fishing_net').sequences || {};
-                const validFishingNetSequences = [...Object.keys(fishingNetSequences), 'participant_random', 'random', 'auto'];
-                const validFishingNetSets = ['set_1', 'set_2', 'session', 'auto'];
+                const validFishingNetSequences = [...Object.keys(fishingNetSequences), 'participant_random'];
+                const validFishingNetSets = ['set_1', 'set_2', 'session'];
                 let taskConfig = {};
                 if (taskName === "reversal") {
                     taskConfig = { sequence };

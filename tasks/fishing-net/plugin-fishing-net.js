@@ -317,6 +317,7 @@ var jsPsychFishingNet = (function (jspsych) {
                 cleanupAll();
                 this.jsPsych.finishTrial({
                     phase: trial.phase,
+                    stimulus_set: trial.stimulus_set,
                     is_practice: trial.is_practice,
                     block: trial.block,
                     trial_in_block: trial.trial_in_block,
