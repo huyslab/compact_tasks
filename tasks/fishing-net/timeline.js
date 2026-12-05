@@ -5,7 +5,7 @@
  * - Default 100 trials on schedule_03 (configurable via n_trials & sequence)
  * - Configurable spatial attention interval (0 = every trial, k = every k+1 trials, null/-1 = off)
  * - Enforces CoMPACT soft response deadline warnings by default (configurable via enforce_response_deadline)
- * - Mid-session resumption, periodic REDCap saves, and normalized bonus scoring
+ * - Mid-session resumption, checkpoint-after-save REDCap persistence, and per-instance normalized bonus scoring
  */
 
 import { fishingNetInstructions } from './instructions.js';
@@ -18,29 +18,36 @@ import {
 } from './utils.js';
 import {
     canBeWarned,
+    deepCopySessionState,
     fullscreen_prompt,
     getResumptionState,
     kickOut,
     loadSequence,
+    postToParent,
+    roundDigits,
     saveDataREDCap,
-    updateBonusState,
     updateState
 } from '@utils/index.js';
 
-let activeScheduleBlocks = null;
-let activeMaxTrials = 100;
-let resumedNetsOffset = 0;
+let nextInstanceCounter = 0;
+const instanceRegistry = new Map();
 
-/**
- * Compute bonus performance for the Fishing Net task.
- * Earned = number of completed nets; min = 0; max = exact schedule upper bound for n_trials.
- *
- * @returns {{ earned: number, min: number, max: number }}
- */
-export function computeRelativeFishingNetBonus() {
-    const trials = jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false });
-    const earned = resumedNetsOffset + trials.values().filter((t) => t.net_completed === true).length;
-    const max = computeMaxPossibleNets(activeScheduleBlocks, activeMaxTrials);
+function computeInstanceBonus(instanceConfig) {
+    if (!instanceConfig) {
+        return { earned: 0, min: 0, max: 1 };
+    }
+    const trials = jsPsych.data.get().filter({
+        trial_type: 'fishing-net',
+        phase: 'trial',
+        is_practice: false,
+        fn_instance_id: instanceConfig.instanceId
+    });
+    const earned = instanceConfig.resumedNetsOffset + trials.values().filter((t) => t.net_completed === true).length;
+    const max = computeMaxPossibleNets(
+        instanceConfig.scheduleBlocks,
+        instanceConfig.nTrials,
+        instanceConfig.enforceDeadline
+    );
 
     return {
         earned,
@@ -49,11 +56,82 @@ export function computeRelativeFishingNetBonus() {
     };
 }
 
+function resolveBonusTargetInstance(target) {
+    if (typeof target === 'string' && instanceRegistry.has(target)) {
+        return instanceRegistry.get(target);
+    }
+
+    const recordedRows = typeof jsPsych !== 'undefined' && jsPsych?.data
+        ? jsPsych.data.get().values()
+        : [];
+
+    if (typeof target === 'string') {
+        for (let i = recordedRows.length - 1; i >= 0; i--) {
+            const inst = instanceRegistry.get(recordedRows[i]?.fn_instance_id);
+            if (inst && inst.taskName === target) {
+                return inst;
+            }
+        }
+        const byTaskName = Array.from(instanceRegistry.values()).filter((inst) => inst.taskName === target);
+        if (byTaskName.length > 0) {
+            return byTaskName[byTaskName.length - 1];
+        }
+    }
+
+    // Prefer the most recent timeline instance that actually ran in the active jsPsych dataset
+    for (let i = recordedRows.length - 1; i >= 0; i--) {
+        const inst = instanceRegistry.get(recordedRows[i]?.fn_instance_id);
+        if (inst) {
+            return inst;
+        }
+    }
+
+    const all = Array.from(instanceRegistry.values());
+    return all.length > 0 ? all[all.length - 1] : null;
+}
+
+function postFishingNetBonusState(settings, instanceConfig) {
+    const updatedSessionState = deepCopySessionState();
+    const bonus = computeInstanceBonus(instanceConfig);
+
+    if (instanceConfig.isResumed) {
+        // Resumed runs already include resumedNetsOffset + full schedule max
+        updatedSessionState[settings.task_name] = {
+            earned: roundDigits(bonus.earned),
+            min: roundDigits(bonus.min),
+            max: roundDigits(bonus.max)
+        };
+    } else {
+        const prev = updatedSessionState[settings.task_name] || { earned: 0, min: 0, max: 0 };
+        updatedSessionState[settings.task_name] = {
+            earned: roundDigits((prev.earned || 0) + bonus.earned),
+            min: roundDigits((prev.min || 0) + bonus.min),
+            max: roundDigits((prev.max || 0) + bonus.max)
+        };
+    }
+
+    postToParent({
+        session_state: JSON.stringify(updatedSessionState)
+    });
+}
+
+/**
+ * Compute bonus performance for a Fishing Net timeline instance.
+ * Earned = number of completed nets (including pre-resumption nets); min = 0;
+ * max = exact schedule upper bound for n_trials and deadline setting.
+ *
+ * @param {string} [target] - Optional fn_instance_id or task_name; defaults to active/latest instance
+ * @returns {{ earned: number, min: number, max: number }}
+ */
+export function computeRelativeFishingNetBonus(target) {
+    return computeInstanceBonus(resolveBonusTargetInstance(target));
+}
+
 /**
  * Create the complete jsPsych timeline for the Fishing Net task.
  *
  * @param {Object} [rawSettings={}] - Merged configuration from TaskRegistry + runtime overrides
- * @returns {Array} jsPsych timeline array
+ * @returns {Array} jsPsych timeline array (with `.computeBonus()` helper attached)
  */
 export async function createFishingNetTimeline(rawSettings = {}) {
     const settings = {
@@ -65,6 +143,7 @@ export async function createFishingNetTimeline(rawSettings = {}) {
         enforce_response_deadline: true,
         default_response_deadline: 4000,
         long_response_deadline: 6000,
+        checkpoint_interval: 5,
         include_instructions: true,
         n_practice_trials: 12,
         max_instruction_fails: 3,
@@ -72,6 +151,7 @@ export async function createFishingNetTimeline(rawSettings = {}) {
     };
 
     const scheduleKey = resolveFishingNetSchedule(settings, settings.participant_id ?? window.participantID);
+    const requestedStimulusMode = String(settings.stimulus_set ?? 'set_1');
     const stimulusSet = resolveFishingNetStimulusSet(settings, settings.session ?? window.session);
 
     if (!window.FISHING_NET_SEQUENCES?.[scheduleKey]) {
@@ -92,16 +172,60 @@ export async function createFishingNetTimeline(rawSettings = {}) {
         throw new Error(`Invalid n_trials "${settings.n_trials}" for fishing_net.`);
     }
 
-    activeScheduleBlocks = scheduleBlocks;
-    activeMaxTrials = nTrials;
+    const checkpointInterval = Math.max(1, Number(settings.checkpoint_interval ?? 5));
 
     // Handle mid-task resumption before adding instructions so resumed runs skip onboarding
     const parsedResume = settings.__task?.resumptionRules?.enabled !== false
         ? parseFishingNetResumption(getResumptionState(), settings.task_name)
         : null;
-    resumedNetsOffset = parsedResume ? parsedResume.blocksCompleted : 0;
+
+    const instanceId = `fn_${++nextInstanceCounter}`;
+    const instanceConfig = {
+        instanceId,
+        taskName: settings.task_name,
+        scheduleBlocks,
+        nTrials,
+        enforceDeadline: Boolean(settings.enforce_response_deadline),
+        resumedNetsOffset: parsedResume ? parsedResume.blocksCompleted : 0,
+        isResumed: Boolean(parsedResume)
+    };
+    instanceRegistry.set(instanceId, instanceConfig);
+
+    const maxFails = Number(settings.max_instruction_fails ?? window.max_instruction_fails ?? 3);
+    const isKickedOut = () =>
+        window.context !== 'relmed' &&
+        (jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0] || 0) >= maxFails;
+
+    const saveAndAdvanceCheckpoint = (checkpointState) => {
+        if (window.context === 'relmed' || window.context === 'prolific') {
+            saveDataREDCap(3, {}, (err) => {
+                if (!err) {
+                    updateState(checkpointState, false);
+                }
+            });
+        } else {
+            updateState(checkpointState, false);
+        }
+    };
 
     const timeline = [];
+
+    // Move URL-provided stimulus_set (e.g. 'session') off jsPsych.data.dataProperties
+    // so saveUrlParameters() never overwrites the resolved creature set shown on trials.
+    timeline.push({
+        type: jsPsychCallFunction,
+        func: () => {
+            const urlStimulusSet = jsPsych?.data?.dataProperties?.stimulus_set;
+            if (urlStimulusSet !== undefined) {
+                delete jsPsych.data.dataProperties.stimulus_set;
+                jsPsych.data.addProperties({ stimulus_set_mode: urlStimulusSet });
+            }
+        },
+        data: {
+            trialphase: `${settings.task_name}_init`,
+            fn_instance_id: instanceId
+        }
+    });
 
     if (parsedResume) {
         timeline.push({
@@ -117,19 +241,26 @@ export async function createFishingNetTimeline(rawSettings = {}) {
             `,
             choices: ['Continue'],
             button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
-            data: { trialphase: `${settings.task_name}_resume` },
+            data: {
+                trialphase: `${settings.task_name}_resume`,
+                fn_instance_id: instanceId,
+                stimulus_set: stimulusSet,
+                stimulus_set_mode: requestedStimulusMode
+            },
             simulation_options: {
                 data: { response: 0 }
             },
-            on_finish: () => {
+            on_finish: (data) => {
+                data.stimulus_set = stimulusSet;
+                data.stimulus_set_mode = requestedStimulusMode;
                 jsPsych.data.addProperties({
                     [`${settings.task_name}_n_warnings`]: 0
                 });
-                updateState(`${settings.task_name}_task_resume`, false);
+                // Preserve the restored checkpoint until a new catch is durably saved
             }
         });
     } else if (settings.include_instructions !== false) {
-        timeline.push(...fishingNetInstructions(settings));
+        timeline.push(...fishingNetInstructions(settings, instanceId));
     } else {
         timeline.push({
             type: jsPsychCallFunction,
@@ -139,7 +270,10 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                 });
                 updateState(`${settings.task_name}_task_start`);
             },
-            data: { trialphase: `${settings.task_name}_setup` }
+            data: {
+                trialphase: `${settings.task_name}_setup`,
+                fn_instance_id: instanceId
+            }
         });
     }
 
@@ -180,13 +314,21 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                         goal_size: block.goal_size,
                         button_label: 'Start fishing',
                         data: {
-                            trialphase: `${settings.task_name}_start_block`
+                            trialphase: `${settings.task_name}_start_block`,
+                            fn_instance_id: instanceId,
+                            schedule: scheduleKey,
+                            stimulus_set: stimulusSet,
+                            stimulus_set_mode: requestedStimulusMode
                         },
                         on_start: () => {
                             runState.bucketItem = 0;
                             runState.bucketContents = 0;
                             runState.trialsInvested = 0;
                             runState.currentBlockDone = false;
+                        },
+                        on_finish: (data) => {
+                            data.stimulus_set = stimulusSet;
+                            data.stimulus_set_mode = requestedStimulusMode;
                         }
                     }
                 ],
@@ -237,10 +379,15 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                         show_warning: () => Boolean(settings.enforce_response_deadline && canBeWarned(settings)),
                         data: {
                             trialphase: settings.task_name,
+                            fn_instance_id: instanceId,
                             schedule: scheduleKey,
-                            stimulus_set: stimulusSet
+                            stimulus_set: stimulusSet,
+                            stimulus_set_mode: requestedStimulusMode
                         },
                         on_finish: (data) => {
+                            data.stimulus_set = stimulusSet;
+                            data.stimulus_set_mode = requestedStimulusMode;
+
                             runState.totalTrials += 1;
 
                             if (data.choice === null || (data.spatial_missed_probes || 0) > 0) {
@@ -271,23 +418,15 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                                 });
                             }
 
-                            if (data.net_completed) {
-                                updateState(
-                                    `${settings.task_name}_block_${block.block}_finish_total_${runState.totalTrials}_nets_${runState.blocksCompleted}`,
-                                    false
-                                );
-                            } else {
-                                const compactContents = Number(runState.bucketContents.toFixed(6));
-                                updateState(
-                                    `${settings.task_name}_block_${block.block}_trial_${data.trial_in_block}_total_${runState.totalTrials}_nets_${runState.blocksCompleted}_item_${runState.bucketItem}_contents_${compactContents}_invested_${runState.trialsInvested}`,
-                                    false
-                                );
-                            }
+                            postFishingNetBonusState(settings, instanceConfig);
 
-                            updateBonusState(settings);
+                            const compactContents = Number(runState.bucketContents.toFixed(6));
+                            const checkpointState = data.net_completed
+                                ? `${settings.task_name}_block_${block.block}_finish_total_${runState.totalTrials}_nets_${runState.blocksCompleted}`
+                                : `${settings.task_name}_block_${block.block}_trial_${data.trial_in_block}_total_${runState.totalTrials}_nets_${runState.blocksCompleted}_item_${runState.bucketItem}_contents_${compactContents}_invested_${runState.trialsInvested}`;
 
-                            if (runState.totalTrials % 25 === 0 || runState.totalTrials >= nTrials) {
-                                saveDataREDCap(3);
+                            if (data.net_completed || runState.totalTrials % checkpointInterval === 0 || runState.totalTrials >= nTrials) {
+                                saveAndAdvanceCheckpoint(checkpointState);
                             }
                         }
                     }
@@ -314,7 +453,15 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                     prior_bucket_item: () => runState.bucketItem,
                     button_label: () => (runState.totalTrials >= nTrials ? 'Finish' : 'Next fishing spot'),
                     data: {
-                        trialphase: `${settings.task_name}_finish_block`
+                        trialphase: `${settings.task_name}_finish_block`,
+                        fn_instance_id: instanceId,
+                        schedule: scheduleKey,
+                        stimulus_set: stimulusSet,
+                        stimulus_set_mode: requestedStimulusMode
+                    },
+                    on_finish: (data) => {
+                        data.stimulus_set = stimulusSet;
+                        data.stimulus_set_mode = requestedStimulusMode;
                     }
                 }
             ],
@@ -323,37 +470,50 @@ export async function createFishingNetTimeline(rawSettings = {}) {
 
         timeline.push({
             timeline: blockChildren,
-            conditional_function: () => runState.totalTrials < nTrials
+            conditional_function: () => (runState.totalTrials < nTrials) && !isKickedOut()
         });
     }
 
     // End summary screen
     timeline.push({
-        type: jsPsychHtmlButtonResponse,
-        css_classes: ['fn-card', 'fn-quiz-card'],
-        stimulus: () => {
-            const nets = runState.blocksCompleted;
-            const netWord = nets === 1 ? 'net' : 'nets';
-            return `
-                <div class="fn-page-inner">
-                    <h2 class="fn-card-title">Fishing complete!</h2>
-                    <div class="fn-card-body">
-                        <p>Well done! You filled <strong>${nets} ${netWord}</strong> across ${runState.totalTrials} catches.</p>
-                    </div>
-                </div>
-            `;
-        },
-        choices: ['Continue'],
-        button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
-        data: { trialphase: `${settings.task_name}_complete` },
-        simulation_options: {
-            data: { response: 0 }
-        },
-        on_finish: () => {
-            updateState(`${settings.task_name}_finish`, false);
-            saveDataREDCap(3);
-        }
+        timeline: [
+            {
+                type: jsPsychHtmlButtonResponse,
+                css_classes: ['fn-card', 'fn-quiz-card'],
+                stimulus: () => {
+                    const nets = runState.blocksCompleted;
+                    const netWord = nets === 1 ? 'net' : 'nets';
+                    return `
+                        <div class="fn-page-inner">
+                            <h2 class="fn-card-title">Fishing complete!</h2>
+                            <div class="fn-card-body">
+                                <p>Well done! You filled <strong>${nets} ${netWord}</strong> across ${runState.totalTrials} catches.</p>
+                            </div>
+                        </div>
+                    `;
+                },
+                choices: ['Continue'],
+                button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
+                data: {
+                    trialphase: `${settings.task_name}_complete`,
+                    fn_instance_id: instanceId,
+                    stimulus_set: stimulusSet,
+                    stimulus_set_mode: requestedStimulusMode
+                },
+                simulation_options: {
+                    data: { response: 0 }
+                },
+                on_finish: (data) => {
+                    data.stimulus_set = stimulusSet;
+                    data.stimulus_set_mode = requestedStimulusMode;
+                    saveAndAdvanceCheckpoint(`${settings.task_name}_finish`);
+                }
+            }
+        ],
+        conditional_function: () => !isKickedOut()
     });
+
+    timeline.computeBonus = () => computeInstanceBonus(instanceConfig);
 
     return timeline;
 }

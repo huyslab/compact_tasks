@@ -338,21 +338,32 @@
                 // (?sequence= or matching session, or 'participant_random') and creature set (?stimulus_set=);
                 // vigour uses session as metadata only.
                 const fishingNetSequences = getTask('fishing_net').sequences || {};
-                const requestedFishingNetSeq = urlParams.get('sequence') || window.session;
-                const requestedFishingNetSet = urlParams.get('stimulus_set');
+                const validFishingNetSequences = [...Object.keys(fishingNetSequences), 'participant_random', 'random', 'auto'];
+                const validFishingNetSets = ['set_1', 'set_2', 'session', 'auto'];
                 let taskConfig = {};
                 if (taskName === "reversal") {
                     taskConfig = { sequence };
                 } else if (taskName === "fishing_net") {
                     taskConfig = { session: window.session };
-                    if (
-                        fishingNetSequences[requestedFishingNetSeq] ||
-                        ['participant_random', 'random', 'auto'].includes(requestedFishingNetSeq)
-                    ) {
-                        taskConfig.sequence = requestedFishingNetSeq;
+                    if (urlParams.has('sequence')) {
+                        const explicitSeq = urlParams.get('sequence');
+                        if (!validFishingNetSequences.includes(explicitSeq)) {
+                            throw new Error(
+                                `Unrecognized "sequence" URL parameter ("${explicitSeq}") for fishing_net. Accepted: ${Object.keys(fishingNetSequences).join(', ')}, participant_random.`
+                            );
+                        }
+                        taskConfig.sequence = explicitSeq;
+                    } else if (fishingNetSequences[window.session]) {
+                        taskConfig.sequence = window.session;
                     }
-                    if (requestedFishingNetSet) {
-                        taskConfig.stimulus_set = requestedFishingNetSet;
+                    if (urlParams.has('stimulus_set')) {
+                        const explicitSet = urlParams.get('stimulus_set');
+                        if (!validFishingNetSets.includes(explicitSet)) {
+                            throw new Error(
+                                `Unrecognized "stimulus_set" URL parameter ("${explicitSet}") for fishing_net. Accepted: set_1, set_2, session.`
+                            );
+                        }
+                        taskConfig.stimulus_set = explicitSet;
                     }
                 }
 

@@ -49,7 +49,7 @@ function makePageHTML({ stepIndex, totalSteps, label = 'Instructions', title, bo
 /**
  * Build the spatial-attention instruction pages + 1 spatial warm-up trial.
  */
-function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet) {
+function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requestedStimulusMode, instanceId) {
     const creatures = getCreatures(stimulusSet);
     const interval = Number(settings.spatial_task_interval);
     const cadencePhrase = interval === 0
@@ -143,7 +143,16 @@ function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet) {
         crab_x: warmupRow.crab_x,
         crab_y: warmupRow.crab_y,
         include_spatial: true,
-        data: { trialphase: `${settings.task_name}_practice_spatial` }
+        data: {
+            trialphase: `${settings.task_name}_practice_spatial`,
+            stimulus_set: stimulusSet,
+            stimulus_set_mode: requestedStimulusMode,
+            ...(instanceId ? { fn_instance_id: instanceId } : {})
+        },
+        on_finish: (data) => {
+            data.stimulus_set = stimulusSet;
+            data.stimulus_set_mode = requestedStimulusMode;
+        }
     };
 
     return [introPages, warmupTrial];
@@ -284,7 +293,7 @@ function createMainInstructionPages(settings, touchMode, spatialEnabled, stimulu
  * Practice blocks: all 3 original practice nets (goal sizes 59, 39, 15),
  * capped at settings.n_practice_trials (default 12).
  */
-function createCompactPracticeTimeline(settings, stimulusSet) {
+function createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusMode, instanceId) {
     const maxPracticeTrials = settings.n_practice_trials ?? 12;
     const practiceBlocks = FISHING_NET_PRACTICE.blocks.map((blk, i) => ({
         block: i + 1,
@@ -316,7 +325,10 @@ function createCompactPracticeTimeline(settings, stimulusSet) {
                     bs.completed = false;
                 });
             },
-            data: { trialphase: `${settings.task_name}_practice_reset` }
+            data: {
+                trialphase: `${settings.task_name}_practice_reset`,
+                ...(instanceId ? { fn_instance_id: instanceId } : {})
+            }
         }
     ];
 
@@ -337,7 +349,16 @@ function createCompactPracticeTimeline(settings, stimulusSet) {
                     blocks_completed: () => state.netsCompleted,
                     goal_size: pBlock.goal_size,
                     button_label: 'Start practice fishing',
-                    data: { trialphase: `${settings.task_name}_practice_start_block` }
+                    data: {
+                        trialphase: `${settings.task_name}_practice_start_block`,
+                        stimulus_set: stimulusSet,
+                        stimulus_set_mode: requestedStimulusMode,
+                        ...(instanceId ? { fn_instance_id: instanceId } : {})
+                    },
+                    on_finish: (data) => {
+                        data.stimulus_set = stimulusSet;
+                        data.stimulus_set_mode = requestedStimulusMode;
+                    }
                 }
             ],
             conditional_function: () => state.totalTrials < maxPracticeTrials
@@ -373,8 +394,15 @@ function createCompactPracticeTimeline(settings, stimulusSet) {
                     oct_choice_height: row.oct_choice_height,
                     crab_choice_height: row.crab_choice_height,
                     include_spatial: () => shouldRunSpatialTask(state.totalTrials, settings.spatial_task_interval),
-                    data: { trialphase: `${settings.task_name}_practice_trial` },
+                    data: {
+                        trialphase: `${settings.task_name}_practice_trial`,
+                        stimulus_set: stimulusSet,
+                        stimulus_set_mode: requestedStimulusMode,
+                        ...(instanceId ? { fn_instance_id: instanceId } : {})
+                    },
                     on_finish: (data) => {
+                        data.stimulus_set = stimulusSet;
+                        data.stimulus_set_mode = requestedStimulusMode;
                         state.totalTrials += 1;
                         const bs = state.blockStates[blockIdx];
                         if (data.choice !== null) {
@@ -408,7 +436,16 @@ function createCompactPracticeTimeline(settings, stimulusSet) {
                     goal_size: pBlock.goal_size,
                     prior_bucket_item: () => state.blockStates[blockIdx].bucketItem,
                     button_label: bIdx === practiceBlocks.length - 1 ? 'Continue to quick quiz' : 'Next practice net',
-                    data: { trialphase: `${settings.task_name}_practice_finish_block` }
+                    data: {
+                        trialphase: `${settings.task_name}_practice_finish_block`,
+                        stimulus_set: stimulusSet,
+                        stimulus_set_mode: requestedStimulusMode,
+                        ...(instanceId ? { fn_instance_id: instanceId } : {})
+                    },
+                    on_finish: (data) => {
+                        data.stimulus_set = stimulusSet;
+                        data.stimulus_set_mode = requestedStimulusMode;
+                    }
                 }
             ],
             conditional_function: () => state.blockStates[blockIdx].completed
@@ -520,6 +557,10 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         }
     ];
 
+    const maxFails = Number(settings.max_instruction_fails ?? window.max_instruction_fails ?? 3);
+    const getFailCount = () => jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0] || 0;
+    const hasExceededMaxFails = () => window.context !== 'relmed' && getFailCount() >= maxFails;
+
     const quizResults = {
         answers: new Array(questions.length).fill(null),
         allCorrect: false,
@@ -530,8 +571,8 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         type: jsPsychHtmlButtonResponse,
         css_classes: ['fn-card', 'fn-quiz-card'],
         stimulus: () => {
-            const failCount = jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0] || 0;
-            const warnBanner = failCount >= (settings.max_instruction_fails - 1)
+            const failCount = getFailCount();
+            const warnBanner = (window.context !== 'relmed' && failCount >= (maxFails - 1))
                 ? `<div class="fn-feedback-box">Please read carefully — this is your final attempt before the task ends.</div>`
                 : '';
             return `
@@ -559,7 +600,7 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
             if (qIdx === questions.length - 1) {
                 quizResults.allCorrect = quizResults.answers.every((ans, i) => ans === questions[i].correctIndex);
                 if (!quizResults.allCorrect) {
-                    const prevFails = jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0] || 0;
+                    const prevFails = getFailCount();
                     jsPsych.data.addProperties({
                         [`${settings.task_name}_instruction_fail`]: prevFails + 1
                     });
@@ -602,10 +643,10 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
                 }
             }
         ],
-        conditional_function: () => !quizResults.allCorrect
+        conditional_function: () => !quizResults.allCorrect && !hasExceededMaxFails()
     };
 
-    const kickOutTrial = createInstructionsKickOut(settings.task_name);
+    const kickOutTrial = createInstructionsKickOut(settings.task_name, maxFails);
     const quizAndReview = kickOutTrial
         ? [...questionTrials, reviewWrongTrial, kickOutTrial]
         : [...questionTrials, reviewWrongTrial];
@@ -614,18 +655,15 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         quizLoop: {
             timeline: quizAndReview,
             loop_function: () => {
-                if (quizResults.allCorrect || quizResults.restartRequested) return false;
-                if (window.context !== 'relmed') {
-                    const failCount = jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0] || 0;
-                    if (failCount >= (window.max_instruction_fails || settings.max_instruction_fails)) {
-                        return false;
-                    }
+                if (quizResults.allCorrect || quizResults.restartRequested || hasExceededMaxFails()) {
+                    return false;
                 }
                 return true;
             }
         },
-        wasRestartRequested: () => !quizResults.allCorrect && quizResults.restartRequested,
-        wasAllCorrect: () => quizResults.allCorrect
+        wasRestartRequested: () => !quizResults.allCorrect && quizResults.restartRequested && !hasExceededMaxFails(),
+        wasAllCorrect: () => quizResults.allCorrect,
+        hasExceededMaxFails
     };
 }
 
@@ -633,63 +671,76 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
  * Assemble the complete Fishing Net instructions + compact practice + comprehension quiz timeline.
  *
  * @param {Object} settings
+ * @param {string|null} [instanceId=null]
  * @returns {Array}
  */
-export function fishingNetInstructions(settings) {
+export function fishingNetInstructions(settings, instanceId = null) {
     const touchCapable = (navigator.maxTouchPoints || 0) > 0;
     const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const touchMode = touchCapable && !finePointer;
     const spatialEnabled = isSpatialEnabled(settings);
+    const requestedStimulusMode = String(settings.stimulus_set ?? 'set_1');
     const stimulusSet = resolveFishingNetStimulusSet(settings, settings.session ?? window.session);
 
     const introParts = [];
     if (spatialEnabled) {
-        introParts.push(...createSpatialIntroAndWarmup(settings, touchMode, stimulusSet));
+        introParts.push(...createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requestedStimulusMode, instanceId));
     }
     introParts.push(createMainInstructionPages(settings, touchMode, spatialEnabled, stimulusSet));
-    introParts.push(...createCompactPracticeTimeline(settings, stimulusSet));
+    introParts.push(...createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusMode, instanceId));
 
-    const { quizLoop, wasRestartRequested, wasAllCorrect } = createComprehensionQuizTimeline(settings, touchMode, stimulusSet);
+    const { quizLoop, wasRestartRequested, wasAllCorrect, hasExceededMaxFails } = createComprehensionQuizTimeline(settings, touchMode, stimulusSet);
 
     const instructionsAndQuizLoop = {
         timeline: [...introParts, quizLoop],
         on_timeline_start: () => {
-            jsPsych.data.addProperties({
-                [`${settings.task_name}_instruction_fail`]: 0
-            });
-            updateState(`${settings.task_name}_instructions_start`);
+            const existingFails = jsPsych.data.get().last(1).select(`${settings.task_name}_instruction_fail`).values[0];
+            if (existingFails === undefined) {
+                jsPsych.data.addProperties({
+                    [`${settings.task_name}_instruction_fail`]: 0
+                });
+                updateState(`${settings.task_name}_instructions_start`);
+            }
         },
         loop_function: () => !wasAllCorrect() && wasRestartRequested()
     };
 
     const readyScreen = {
-        type: jsPsychHtmlButtonResponse,
-        css_classes: ['fn-card', 'fn-quiz-card'],
-        stimulus: `
-            <div class="fn-page-inner">
-                <h2 class="fn-card-title">Ready to start fishing!</h2>
-                <div class="fn-card-body">
-                    <p>You're ready for the real game. You will have <strong>${settings.n_trials} catches</strong> in total to fill as many nets as you can.</p>
-                    ${spatialEnabled ? '<p>Remember: spotting where creatures flash is an attention check and does not affect your fishing offers or net bonus.</p>' : ''}
-                    ${settings.enforce_response_deadline ? '<p>Please respond promptly on each step — if you take too long, a reminder will appear and the game will move on.</p>' : ''}
-                </div>
-            </div>
-        `,
-        choices: ['Start game'],
-        button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
-        data: { trialphase: `${settings.task_name}_ready` },
-        simulation_options: {
-            data: { response: 0 }
-        },
-        on_finish: () => {
-            jsPsych.data.addProperties({
-                [`${settings.task_name}_n_warnings`]: 0
-            });
-            if (settings.session !== 'screening') {
-                updateState('no_resume_10_minutes');
+        timeline: [
+            {
+                type: jsPsychHtmlButtonResponse,
+                css_classes: ['fn-card', 'fn-quiz-card'],
+                stimulus: `
+                    <div class="fn-page-inner">
+                        <h2 class="fn-card-title">Ready to start fishing!</h2>
+                        <div class="fn-card-body">
+                            <p>You're ready for the real game. You will have <strong>${settings.n_trials} catches</strong> in total to fill as many nets as you can.</p>
+                            ${spatialEnabled ? '<p>Remember: spotting where creatures flash is an attention check and does not affect your fishing offers or net bonus.</p>' : ''}
+                            ${settings.enforce_response_deadline ? '<p>Please respond promptly on each step — if you take too long, a reminder will appear and the game will move on.</p>' : ''}
+                        </div>
+                    </div>
+                `,
+                choices: ['Start game'],
+                button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
+                data: {
+                    trialphase: `${settings.task_name}_ready`,
+                    ...(instanceId ? { fn_instance_id: instanceId } : {})
+                },
+                simulation_options: {
+                    data: { response: 0 }
+                },
+                on_finish: () => {
+                    jsPsych.data.addProperties({
+                        [`${settings.task_name}_n_warnings`]: 0
+                    });
+                    if (settings.session !== 'screening') {
+                        updateState('no_resume_10_minutes');
+                    }
+                    updateState(`${settings.task_name}_task_start`);
+                }
             }
-            updateState(`${settings.task_name}_task_start`);
-        }
+        ],
+        conditional_function: () => !hasExceededMaxFails()
     };
 
     return [instructionsAndQuizLoop, readyScreen];

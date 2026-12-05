@@ -60,11 +60,19 @@ function hashParticipantSeed(str) {
  */
 export function resolveFishingNetSchedule(settings, participantId = '') {
     const seq = settings?.sequence;
-    if (!seq) return 'schedule_03';
+    if (seq === undefined || seq === null || seq === '') return 'schedule_03';
     if (['participant_random', 'random', 'auto'].includes(seq)) {
         const cleanId = String(participantId || 'default_participant').trim();
         const idx = hashParticipantSeed(`fishing_net_schedule:${cleanId}`) % ALL_FISHING_NET_SCHEDULES.length;
         return ALL_FISHING_NET_SCHEDULES[idx];
+    }
+    const validCustom =
+        Boolean(settings?.__task?.sequences && seq in settings.__task.sequences) ||
+        Boolean(globalThis.FISHING_NET_SEQUENCES && seq in globalThis.FISHING_NET_SEQUENCES);
+    if (!ALL_FISHING_NET_SCHEDULES.includes(seq) && !validCustom) {
+        throw new Error(
+            `Invalid fishing_net sequence "${seq}". Accepted: ${ALL_FISHING_NET_SCHEDULES.join(', ')}, participant_random.`
+        );
     }
     return seq;
 }
@@ -75,7 +83,8 @@ export function resolveFishingNetSchedule(settings, participantId = '') {
  * and subsequent sessions to set_2.
  */
 export function resolveFishingNetStimulusSet(settings, sessionLabel = '') {
-    const raw = settings?.stimulus_set || 'set_1';
+    const raw = settings?.stimulus_set;
+    if (raw === undefined || raw === null || raw === '') return 'set_1';
     if (raw === 'set_1' || raw === 'set_2') return raw;
     if (raw === 'session' || raw === 'auto') {
         const norm = String(sessionLabel || settings?.session || '').trim().toLowerCase();
@@ -84,7 +93,7 @@ export function resolveFishingNetStimulusSet(settings, sessionLabel = '') {
         }
         return 'set_2';
     }
-    return 'set_1';
+    throw new Error(`Invalid fishing_net stimulus_set "${raw}". Accepted: set_1, set_2, session.`);
 }
 
 const NET_MESH_PATHS = `<line x1="6.7" y1="39.8" x2="55.3" y2="6.2"/><line x1="6.7" y1="60.2" x2="55.3" y2="93.8"/><line x1="5.1" y1="51.8" x2="72.5" y2="5"/><line x1="5.1" y1="48.2" x2="72.5" y2="95"/><line x1="7" y1="61.2" x2="86.2" y2="6.4"/><line x1="7" y1="38.8" x2="86.2" y2="93.6"/><line x1="11.2" y1="69.1" x2="97.6" y2="9.3"/><line x1="11.2" y1="30.9" x2="97.6" y2="90.7"/><line x1="16.9" y1="76" x2="107.5" y2="13.2"/><line x1="16.9" y1="24" x2="107.5" y2="86.8"/><line x1="24" y1="81.8" x2="116" y2="18.2"/><line x1="24" y1="18.2" x2="116" y2="81.8"/><line x1="32.5" y1="86.8" x2="123.1" y2="24"/><line x1="32.5" y1="13.2" x2="123.1" y2="76"/><line x1="42.4" y1="90.7" x2="128.8" y2="30.9"/><line x1="42.4" y1="9.3" x2="128.8" y2="69.1"/><line x1="53.8" y1="93.6" x2="133" y2="38.8"/><line x1="53.8" y1="6.4" x2="133" y2="61.2"/><line x1="67.5" y1="95" x2="134.9" y2="48.2"/><line x1="67.5" y1="5" x2="134.9" y2="51.8"/><line x1="84.7" y1="93.8" x2="133.3" y2="60.2"/><line x1="84.7" y1="6.2" x2="133.3" y2="39.8"/>`;
@@ -299,11 +308,15 @@ export function computeSpatialSummary(spatialProbes, priorBucketItem) {
  * Exact dynamic-programming upper bound on the number of sequential nets achievable
  * in `nTrials` on a given schedule (for bonus normalization).
  *
+ * When `allowTimeout` is true (default when response deadlines are enforced), a missed
+ * decision advances the schedule while preserving the active creature and net contents.
+ *
  * @param {Array<Object>} scheduleBlocks
  * @param {number} nTrials
+ * @param {boolean} [allowTimeout=true]
  * @returns {number}
  */
-export function computeMaxPossibleNets(scheduleBlocks, nTrials) {
+export function computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout = true) {
     if (!Array.isArray(scheduleBlocks) || scheduleBlocks.length === 0 || nTrials <= 0) {
         return Math.max(1, Math.round((nTrials || 100) / 6.5));
     }
@@ -313,7 +326,7 @@ export function computeMaxPossibleNets(scheduleBlocks, nTrials) {
 
     for (const block of scheduleBlocks) {
         const goal = Number(block.goal_size);
-        let best = { 1: 0, 2: 0, 3: 0 };
+        let best = { 0: 0, 1: null, 2: null, 3: null };
         let minTrialsForBlock = null;
 
         for (let r = 0; r < block.trials.length; r++) {
@@ -323,14 +336,32 @@ export function computeMaxPossibleNets(scheduleBlocks, nTrials) {
                 2: Number(row.octopus_val),
                 3: Number(row.crab_val)
             };
-            const nextBest = {};
+            const nextBest = { 0: allowTimeout ? best[0] : null, 1: null, 2: null, 3: null };
+            const updateMax = (item, val) => {
+                if (val !== null && (nextBest[item] === null || val > nextBest[item])) {
+                    nextBest[item] = val;
+                }
+            };
+
             for (const id of [1, 2, 3]) {
-                const persist = Math.max(0, best[id] + offers[id]);
-                const sw = Math.max(0, offers[id]);
-                nextBest[id] = r === 0 ? persist : Math.max(persist, sw);
+                if (best[0] !== null) {
+                    updateMax(id, Math.max(0, offers[id]));
+                }
+                for (const prior of [1, 2, 3]) {
+                    if (best[prior] === null) continue;
+                    if (prior === id) {
+                        updateMax(id, Math.max(0, best[prior] + offers[id]));
+                        if (allowTimeout) {
+                            updateMax(id, best[prior]);
+                        }
+                    } else {
+                        updateMax(id, Math.max(0, offers[id]));
+                    }
+                }
             }
+
             best = nextBest;
-            if (Math.max(best[1], best[2], best[3]) > goal) {
+            if (Math.max(best[1] ?? -1, best[2] ?? -1, best[3] ?? -1) > goal) {
                 minTrialsForBlock = r + 1;
                 break;
             }
@@ -457,6 +488,25 @@ const OCEAN_SCENERY_HTML = `
         <path d="M126,202 C136,154 104,110 122,56 C127,38 121,23 116,24 C110,25 112,42 107,64 C95,114 122,156 112,202 Z" fill="#aecae4" opacity="0.78"/>
         <path d="M98,202 C104,168 78,138 90,96 C94,82 89,72 84,74 C79,76 81,90 78,104 C69,142 90,170 85,202 Z" fill="#bad3ea" opacity="0.72"/>
         <path d="M46,202 C46,191 56,185 70,186 C83,187 92,193 92,202 Z" fill="#a9c6e1" opacity="0.65"/>
+    </svg>
+</div>
+`;
+
+const RECALL_MASK_HTML = `
+<div class="fn-recall-mask" aria-hidden="true">
+    <svg class="fn-recall-mask-svg" viewBox="0 0 1440 900" preserveAspectRatio="none" focusable="false">
+        <circle cx="190" cy="210" r="88" fill="#ffffff" opacity="0.16"/>
+        <circle cx="420" cy="140" r="56" fill="#d9e7f5" opacity="0.28"/>
+        <circle cx="670" cy="290" r="105" fill="#ffffff" opacity="0.14"/>
+        <circle cx="960" cy="180" r="72" fill="#d9e7f5" opacity="0.24"/>
+        <circle cx="1220" cy="260" r="94" fill="#ffffff" opacity="0.15"/>
+        <circle cx="290" cy="520" r="98" fill="#d9e7f5" opacity="0.22"/>
+        <circle cx="560" cy="610" r="64" fill="#ffffff" opacity="0.16"/>
+        <circle cx="830" cy="540" r="112" fill="#d9e7f5" opacity="0.22"/>
+        <circle cx="1110" cy="640" r="80" fill="#ffffff" opacity="0.14"/>
+        <circle cx="490" cy="400" r="46" fill="#ffffff" opacity="0.18"/>
+        <circle cx="920" cy="390" r="52" fill="#ffffff" opacity="0.17"/>
+        <circle cx="710" cy="740" r="86" fill="#d9e7f5" opacity="0.24"/>
     </svg>
 </div>
 `;
@@ -695,6 +745,7 @@ export function renderFishingStageHTML(viewState) {
             <div class="fn-porthole">
                 <div class="fn-sub-window" aria-hidden="true">
                     ${OCEAN_SCENERY_HTML}
+                    ${RECALL_MASK_HTML}
                 </div>
                 ${hudHTML}
                 <div class="fn-arena">
