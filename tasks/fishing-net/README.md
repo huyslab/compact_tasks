@@ -12,14 +12,15 @@ Participants captain a submarine trying to fill as many fishing nets as possible
 2. **Spatial attention subtask (`include_spatial: true`, default every trial via `spatial_task_interval: 0`)**:
    - **Go screen**: `"Ready to find the creatures?"` + **Go** button (self-paced).
    - **Flash**: `200 ms` blank oval ocean, then `500 ms` simultaneous flash of all 3 creatures at schedule coordinates `[creature_x, creature_y]`.
-   - **Recall**: Sequential 3-probe spatial recall (`1/3`, `2/3`, `3/3`) in randomized order with a top-left creature badge; participant clicks/taps where each flashed. CoMPACT's soft deadline applies per probe (`4000 ms` warn / `6000 ms` extend when `enforce_response_deadline: true`).
+   - **Recall**: Sequential 3-probe spatial recall (`1/3`, `2/3`, `3/3`) in randomized order with a top-left creature badge over the murky, bubbled water overlay; participant clicks/taps where each flashed. CoMPACT's soft deadline applies per probe (`4000 ms` warn / `6000 ms` extend when `enforce_response_deadline: true`).
 3. **Fishing choice (`subphase: 'decision'`)**:
-   - Three creatures ordered vertically by `fish_choice_height`, `oct_choice_height`, `crab_choice_height` alongside flat bars (`SCALE_MAX_UNITS = 84` across `100cqw`, green positive / crimson negative).
+   - Three creatures ordered vertically by `fish_choice_height`, `oct_choice_height`, `crab_choice_height` alongside flat bars (`SCALE_MAX_UNITS = 84` across `100cqw`, green positive / crimson negative) over the murky, bubbled water background.
    - **Persist** (choose current creature): adds or subtracts `chosen_offer` (floored at `0`).
    - **Switch** (choose a different creature): forfeits prior net contents and restarts the net with `chosen_offer` (floored at `0`).
    - Enforces the soft deadline when `enforce_response_deadline: true`.
-4. **Net update (`subphase: 'update_1'` → `'update_2'`, `2000 ms`)**: Displays the caught creature inside the net at `[creature_x, creature_y]` (or centered when `include_spatial: false`) while animating the net delta and updated progress.
+4. **Net update (`subphase: 'update_1'` → `'update_2'`, `2000 ms`)**: Displays the caught creature inside the net at `[creature_x, creature_y]` (or centered when `include_spatial: false`) over the murky, bubbled water background while animating the net delta and updated progress.
 5. **Inter-trial prompt (`subphase: 'click_again'`) & Block completion (`phase: 'finish_block'`)**:
+   - Clear ocean scenery returns for `start_block`, `go`, `flash`, `click_again`, and `finish_block`.
    - If the net is not yet full and catches remain, shows `"Click to fish again"` (`"Tap to fish again"` on touch) before advancing to the next trial's `"Ready to find the creatures?"` screen.
    - If `bucket_contents > goal_size`, celebrates `+1` money bag in `finish_block` and advances to the next block.
 

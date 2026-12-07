@@ -145,9 +145,9 @@
     opacity: 0.72;
 }
 
-.fn-stage[data-subphase="recall"] .fn-ocean-scenery {
-    opacity: 0;
-    visibility: hidden;
+.fn-stage:is([data-subphase="recall"], [data-subphase="decision"], [data-subphase="update_1"], [data-subphase="update_2"]) .fn-ocean-scenery {
+    opacity: 0.88;
+    filter: blur(0.8px);
 }
 
 .fn-recall-mask {
@@ -157,15 +157,21 @@
     z-index: 2;
     opacity: 0;
     visibility: hidden;
-    background: radial-gradient(
-        ellipse at 50% 50%,
-        rgba(195, 212, 230, 0.84) 0%,
-        rgba(180, 200, 222, 0.91) 68%,
-        rgba(163, 186, 211, 0.96) 100%
-    );
+    background:
+        radial-gradient(
+            ellipse 66% 62% at 50% 50%,
+            rgba(38, 82, 130, 0) 54%,
+            rgba(34, 76, 122, 0.16) 100%
+        ),
+        linear-gradient(
+            180deg,
+            rgba(68, 118, 168, 0.30) 0%,
+            rgba(56, 106, 158, 0.36) 52%,
+            rgba(46, 94, 146, 0.42) 100%
+        );
 }
 
-.fn-stage[data-subphase="recall"] .fn-recall-mask {
+.fn-stage:is([data-subphase="recall"], [data-subphase="decision"], [data-subphase="update_1"], [data-subphase="update_2"]) .fn-recall-mask {
     opacity: 1;
     visibility: visible;
 }
@@ -530,8 +536,8 @@
 }
 
 .fn-option-selected {
-    background: rgba(255, 255, 255, 0.85) !important;
-    border-color: rgba(74, 111, 165, 0.65) !important;
+    background: rgba(255, 255, 255, 0.52) !important;
+    border-color: rgba(255, 255, 255, 0.82) !important;
 }
 
 .fn-option-icon {
@@ -551,9 +557,9 @@
 
 @media (hover: hover) and (pointer: fine) {
     .fn-stage:not(.fn-stage-preview) .fn-option-row:hover {
-        background: rgba(255, 255, 255, 0.82);
-        border-color: rgba(74, 111, 165, 0.55);
-        box-shadow: 0 4px 14px rgba(24, 43, 75, 0.1);
+        background: rgba(255, 255, 255, 0.38);
+        border-color: rgba(255, 255, 255, 0.72);
+        box-shadow: 0 4px 14px rgba(24, 43, 75, 0.10);
     }
 
     .fn-stage:not(.fn-stage-preview) .fn-option-row:hover .fn-option-icon {
@@ -562,8 +568,8 @@
 }
 
 .fn-option-row:active:not(.fn-stage-preview .fn-option-row) {
-    background: rgba(255, 255, 255, 0.9);
-    border-color: rgba(74, 111, 165, 0.72);
+    background: rgba(255, 255, 255, 0.55);
+    border-color: rgba(255, 255, 255, 0.85);
 }
 
 .fn-option-row:active:not(.fn-stage-preview .fn-option-row) .fn-option-icon {

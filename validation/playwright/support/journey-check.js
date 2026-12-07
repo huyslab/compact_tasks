@@ -311,7 +311,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
           };
         });
         expect(maskState.maskOpacity, 'recall visual mask should be active during spatial recall').toBe('1');
-        expect(maskState.sceneryOpacity, 'ocean scenery landmarks should be hidden during spatial recall').toBe('0');
+        expect(Number(maskState.sceneryOpacity), 'ocean scenery stays visible beneath darker ocean filter').toBeGreaterThan(0.8);
       }
       const arena = page.locator('#fn-recall-arena');
       const box = await arena.boundingBox();
@@ -401,6 +401,11 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
 
   // Main task Block 1 Trial 1: spatial attention + choice (assert zero porthole shift across phases)
   await expect(page.locator('#fn-go-btn'), 'spatial Go button should appear').toBeVisible({ timeout: 15000 });
+  const goMaskOpacity = await page.evaluate(() => {
+    const mask = document.querySelector('.fn-recall-mask');
+    return mask ? getComputedStyle(mask).opacity : null;
+  });
+  expect(goMaskOpacity, 'murky mask should be hidden on Go screen').toBe('0');
   const spatialPortholeBox = await page.locator('.fn-porthole').boundingBox();
   await completeSpatialTrial();
 
@@ -410,7 +415,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
     const mask = document.querySelector('.fn-recall-mask');
     return mask ? getComputedStyle(mask).opacity : null;
   });
-  expect(decisionMaskOpacity, 'recall visual mask should be hidden on decision screen').toBe('0');
+  expect(decisionMaskOpacity, 'murky/bubbled mask should stay active on decision screen').toBe('1');
   const decisionPortholeBox = await page.locator('.fn-porthole').boundingBox();
   expect(
     Math.abs(decisionPortholeBox.y - spatialPortholeBox.y),
@@ -427,11 +432,24 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
   await captureShot(page, testInfo, 'fishing-net', 'decision');
   await tapOrClick(page.locator('.fn-option-row').first(), hasTouch);
 
+  const liveUpdate = page.locator('.fn-stage[data-live-trial="true"][data-subphase^="update_"]');
+  await expect(liveUpdate, 'outcome update screen should appear after choice').toBeVisible({ timeout: 15000 });
+  const updateMaskOpacity = await page.evaluate(() => {
+    const mask = document.querySelector('.fn-recall-mask');
+    return mask ? getComputedStyle(mask).opacity : null;
+  });
+  expect(updateMaskOpacity, 'murky/bubbled mask should stay active during outcome feedback').toBe('1');
+
   // Wait for Trial 1 net update to finish and "Click/Tap to fish again" prompt to appear
   const clickAgain = page.locator('#fn-click-again-arena');
   await expect(clickAgain, 'Click/Tap to fish again prompt should appear after Trial 1 update').toBeVisible({
     timeout: 15000,
   });
+  const clickAgainMaskOpacity = await page.evaluate(() => {
+    const mask = document.querySelector('.fn-recall-mask');
+    return mask ? getComputedStyle(mask).opacity : null;
+  });
+  expect(clickAgainMaskOpacity, 'murky/bubbled mask should clear on Click to fish again screen').toBe('0');
   await tapOrClick(clickAgain, hasTouch);
 
   // Then Trial 2 Go screen should appear (matching PsychoJS double-click inter-trial flow)

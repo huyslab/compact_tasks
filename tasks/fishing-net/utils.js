@@ -542,21 +542,68 @@ const OCEAN_SCENERY_HTML = `
 </div>
 `;
 
+const MURK_SILT_MOTES = [
+    [130, 175, 2.0, 0.30, '#f0f8ff'], [265, 315, 2.6, 0.36, '#ffffff'], [350, 145, 1.8, 0.30, '#f0f8ff'],
+    [475, 240, 3.1, 0.40, '#ffffff'], [545, 445, 2.2, 0.32, '#f0f8ff'], [685, 165, 2.5, 0.34, '#ffffff'],
+    [775, 310, 1.9, 0.30, '#f0f8ff'], [910, 210, 2.9, 0.42, '#ffffff'], [1065, 135, 2.1, 0.33, '#f0f8ff'],
+    [1195, 295, 2.7, 0.36, '#ffffff'], [1310, 425, 2.1, 0.31, '#f0f8ff'], [185, 565, 3.2, 0.43, '#ffffff'],
+    [295, 685, 2.4, 0.35, '#f0f8ff'], [445, 595, 3.3, 0.46, '#ffffff'], [615, 715, 2.6, 0.38, '#f0f8ff'],
+    [740, 625, 2.0, 0.32, '#ffffff'], [875, 735, 3.1, 0.44, '#f0f8ff'], [1015, 565, 2.6, 0.35, '#ffffff'],
+    [1160, 690, 2.3, 0.38, '#f0f8ff'], [1295, 610, 2.8, 0.36, '#ffffff'], [515, 795, 3.0, 0.41, '#f0f8ff'],
+    [1005, 815, 2.5, 0.36, '#ffffff'], [335, 430, 1.7, 0.30, '#f0f8ff'], [650, 355, 2.1, 0.34, '#ffffff'],
+    [840, 485, 1.6, 0.30, '#f0f8ff'], [1110, 395, 2.3, 0.35, '#ffffff']
+];
+
+// [cx, cy, r, alpha] grouped into 6 meandering rising plumes across the viewport
+const MURK_BUBBLES = [
+    // Plume 1 (~x 165, foreground-left)
+    [172, 235, 16, 0.60], [156, 272, 11, 0.52], [174, 316, 8.5, 0.42], [160, 362, 7.0, 0.38],
+    [148, 412, 5.5, 0.34], [164, 466, 9.5, 0.48], [176, 514, 4.5, 0.33], [158, 565, 3.8, 0.32],
+    // Plume 2 (~x 380, mid-depth left)
+    [392, 165, 14, 0.54], [374, 204, 10, 0.44], [386, 248, 7.5, 0.40], [398, 294, 5.0, 0.34],
+    [378, 344, 12, 0.52], [364, 386, 6.5, 0.38], [382, 434, 4.8, 0.33], [372, 492, 3.6, 0.32],
+    // Plume 3 (~x 575, background center-left)
+    [568, 365, 13, 0.42], [584, 405, 9.0, 0.38], [566, 452, 6.5, 0.34], [578, 502, 11, 0.41],
+    [592, 548, 7.0, 0.35], [574, 598, 5.0, 0.33], [562, 650, 8.0, 0.38], [580, 700, 4.2, 0.32],
+    // Plume 4 (~x 805, foreground center-right)
+    [814, 210, 18.5, 0.64], [794, 254, 12.5, 0.56], [810, 304, 9.5, 0.44], [824, 352, 6.5, 0.38],
+    [802, 404, 14, 0.58], [788, 448, 8.0, 0.42], [806, 502, 5.5, 0.35], [796, 558, 4.0, 0.32],
+    // Plume 5 (~x 1040, background right)
+    [1032, 195, 15, 0.44], [1048, 240, 10.5, 0.39], [1034, 290, 7.5, 0.35], [1020, 340, 5.2, 0.32],
+    [1042, 392, 11.5, 0.42], [1054, 438, 6.8, 0.34], [1036, 488, 4.8, 0.32], [1046, 542, 3.6, 0.32],
+    // Plume 6 (~x 1250, foreground far-right)
+    [1246, 330, 17, 0.62], [1262, 374, 12, 0.54], [1242, 422, 8.5, 0.42], [1254, 472, 6.0, 0.36],
+    [1268, 524, 13, 0.56], [1248, 570, 7.8, 0.40], [1238, 622, 5.0, 0.33], [1256, 676, 3.9, 0.32]
+];
+
+const RECALL_MASK_BUBBLES_SVG = MURK_BUBBLES.map(([cx, cy, r, alpha]) => {
+    const hx = (cx - 0.33 * r).toFixed(1);
+    const hy = (cy - 0.33 * r).toFixed(1);
+    const rx = (0.22 * r).toFixed(1);
+    const ry = (0.10 * r).toFixed(1);
+    const glint = r >= 9
+        ? `<circle cx="${(cx + 0.35 * r).toFixed(1)}" cy="${(cy + 0.35 * r).toFixed(1)}" r="${(0.075 * r).toFixed(1)}" fill="rgba(255,255,255,${(0.46 * alpha).toFixed(2)})"/>`
+        : '';
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#fn-murk-bubble)" opacity="${alpha}" stroke="rgba(255,255,255,${(0.66 * alpha).toFixed(2)})" stroke-width="${r >= 13 ? 1.15 : 0.85}"/><ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}" transform="rotate(-36 ${hx} ${hy})" fill="rgba(255,255,255,${(0.76 * alpha).toFixed(2)})"/>${glint}`;
+}).join('');
+
+const RECALL_MASK_MOTES_SVG = MURK_SILT_MOTES
+    .map(([cx, cy, r, op, col]) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" opacity="${op}"/>`)
+    .join('');
+
 const RECALL_MASK_HTML = `
 <div class="fn-recall-mask" aria-hidden="true">
-    <svg class="fn-recall-mask-svg" viewBox="0 0 1440 900" preserveAspectRatio="none" focusable="false">
-        <circle cx="190" cy="210" r="88" fill="#ffffff" opacity="0.16"/>
-        <circle cx="420" cy="140" r="56" fill="#d9e7f5" opacity="0.28"/>
-        <circle cx="670" cy="290" r="105" fill="#ffffff" opacity="0.14"/>
-        <circle cx="960" cy="180" r="72" fill="#d9e7f5" opacity="0.24"/>
-        <circle cx="1220" cy="260" r="94" fill="#ffffff" opacity="0.15"/>
-        <circle cx="290" cy="520" r="98" fill="#d9e7f5" opacity="0.22"/>
-        <circle cx="560" cy="610" r="64" fill="#ffffff" opacity="0.16"/>
-        <circle cx="830" cy="540" r="112" fill="#d9e7f5" opacity="0.22"/>
-        <circle cx="1110" cy="640" r="80" fill="#ffffff" opacity="0.14"/>
-        <circle cx="490" cy="400" r="46" fill="#ffffff" opacity="0.18"/>
-        <circle cx="920" cy="390" r="52" fill="#ffffff" opacity="0.17"/>
-        <circle cx="710" cy="740" r="86" fill="#d9e7f5" opacity="0.24"/>
+    <svg class="fn-recall-mask-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <defs>
+            <radialGradient id="fn-murk-bubble" cx="36%" cy="34%" r="65%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.04"/>
+                <stop offset="56%" stop-color="#e4f2fc" stop-opacity="0.15"/>
+                <stop offset="84%" stop-color="#ffffff" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0.64"/>
+            </radialGradient>
+        </defs>
+        ${RECALL_MASK_MOTES_SVG}
+        ${RECALL_MASK_BUBBLES_SVG}
     </svg>
 </div>
 `;
