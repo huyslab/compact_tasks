@@ -20,6 +20,7 @@ The battery currently includes the following experimental tasks:
 
 ### Control & Exploration Tasks
 - **Control Task** - Measures control-seeking, information-seeking, and reward-seeking behavior
+- **Fishing Net Task** - Incremental goal-pursuit task measuring goal persistence and goal-directed selective attention (Holton et al., 2024)
 
 ### Go/No-Go Tasks
 - **Robot Factory** - Sam Zorowitz's orthogonalised go/no-go task, crossing the action that pays with valence to separate instrumental learning from Pavlovian bias
@@ -44,6 +45,7 @@ relmed_task_battery/
 │   ├── card-choosing/           # PILT and WM tasks
 │   ├── control/                 # Control task
 │   ├── delay-discounting/       # Delay discounting task
+│   ├── fishing-net/             # Fishing net goal-pursuit & spatial attention task
 │   ├── max-press-test/          # Max press speed test
 │   ├── medication-questionnaire/ # Touchscreen medication questionnaire
 │   ├── open-text/               # Open text questions
@@ -194,6 +196,7 @@ export const ModuleRegistry = {
 - **Control**: Requires multiple control plugins and `styles.css`
 - **Vigour/PIT**: Requires piggy-banks plugins and `styles.css`
 - **Delay Discounting**: Requires only core plugins and `styles.css`
+- **Fishing Net**: Requires `plugin-fishing-net.js` and `styles.css` (see [`tasks/fishing-net/README.md`](tasks/fishing-net/README.md))
 - **Medication Questionnaire**: Requires `plugin-medication-question.js` and `styles.css`
 - **Robot Factory**: Requires `plugin-robot-gng.js`, `plugin-robot-instructions.js`, `plugin-robot-comprehension.js` and `styles.css`
 
@@ -224,6 +227,15 @@ const controlConfig = {
 
 // Delay discounting with default settings (just pass empty object)
 const ddConfig = {};
+
+// Fishing Net with deterministic per-participant schedule & session-switched creatures
+const fishingNetConfig = {
+    n_trials: 100,
+    sequence: 'participant_random',
+    stimulus_set: 'session',
+    spatial_task_interval: 0,
+    enforce_response_deadline: true
+};
 ```
 
 ### Getting Task Information
@@ -266,7 +278,7 @@ Use these exact strings when calling `createTaskTimeline()`:
 - `'PILT'`, `'WM'`, `'post_learning_test'`, `'post_PILT_test'`, `'post_WM_test'`
 - `'delay_discounting'`, `'vigour'`, `'vigour_test'`, `'PIT'` 
 - `'control'`, `'max_press_test'`, `'pavlovian_lottery'`, `'open_text'`
-- `'reversal'`, `'acceptability_judgment'`, `'medication_questionnaire'`, `'robot_gng'`
+- `'reversal'`, `'acceptability_judgment'`, `'medication_questionnaire'`, `'robot_gng'`, `'fishing_net'`
 
 ### Module Names
 
@@ -282,6 +294,7 @@ Complete working examples are available in the `examples/` folder:
 - `PILT.html` - Card choosing learning task
 - `control.html` - Control-seeking task  
 - `delay-discounting.html` - Intertemporal choice task
+- `fishing-net.html` - Fishing net goal-pursuit & spatial attention task
 - `vigour.html` - Action vigour task
 - `robot-gng.html` - Robot Factory go/no-go task
 - And more...
@@ -315,7 +328,7 @@ const fullTimeline = [
 
 ## Testing
 
-Cross-device checks for the vigour, reversal and medication questionnaire tasks live under `validation/playwright/`, in two parts:
+Cross-device checks for the vigour, reversal, medication questionnaire, and fishing net tasks live under `validation/playwright/`, in two parts:
 
 - **Rendering matrix** (`*-rendering.spec.js`, `support/render-check.js`): runs each task (via its page in `examples/`, driven by jsPsych's simulate mode) across all 21 device projects - common phones, tablets, and desktop browsers - asserting it actually renders (no console errors, no collapsed/overflowing layout, the orientation "please rotate" gate shows only where expected). A task can add its own assertions through `extraChecks` - the questionnaire uses this to check that each screen commits to exactly one input mode and renders only that mode's controls.
 - **Journey checks** (`*-journey.spec.js`, `support/journey-check.js`): drives a real (non-simulate) run - real clicks/taps/keypresses through the actual flow - on a small curated subset of 5 devices, to deterministically capture checkpoints simulate mode can't reliably land on, since it auto-advances through everything. For vigour and reversal that is the static instructions text and an in-task feedback/coin moment; for the questionnaire it is all five questions answered on whichever path the device was given (keypad and taps, or typed field and keyboard), with the recorded answers read back out of jsPsych at the end.
@@ -332,3 +345,9 @@ npm run test:e2e:report       # browse the last run's HTML report (includes scre
 ```
 
 Run a subset with `npx playwright test --project="iPhone 14"` or `--project="iPhone 14 (journey)"` (see `playwright.config.js` for the full device list).
+
+For the Fishing Net task, Node unit/simulation tests can also be run directly:
+
+```bash
+node --test validation/fishing-net-logic.test.mjs
+```

@@ -16,3 +16,7 @@ test-results/
 /validation/playwright/screenshots/
 # Ignore vscode files
 launch.json
+
+# Agent files
+AGENTS.md
+CLAUDE.md
