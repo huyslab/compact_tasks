@@ -132,5 +132,5 @@ The tasks record detailed trial-by-trial data including:
 - **Trial behaviour**: Response counts, earned rewards, response times
 - **Trial parameters**: Magnitude, ratio, trial duration, and stimulus conditions
 - **Behavioral patterns**: Inter-response intervals and response allocation strategies
-- **Overall behaviour**: Total responses and rewards for bonus calculations
+- **Overall behaviour**: Total responses and rewards
 - **Task progression**: Trial numbers and completion timestamps

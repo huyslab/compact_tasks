@@ -78,50 +78,7 @@ function updatePiggyTails(magnitude, ratio, settings) {
   }
 }
 
-/**
- * Computes bonus payments for relative piggy bank tasks based on trial performance.
- * 
- * @param {string} trialphase - The trial phase identifier to filter trials by
- * @returns {Object} Bonus calculation results
- * @returns {number} returns.earned - Actual bonus earned from the last trial's total reward (converted to currency units)
- * @returns {number} returns.min - Minimum possible bonus based on task parameters
- * @returns {number} returns.max - Maximum possible bonus based on task duration and parameters
- * 
- * @description
- * Calculates three bonus values:
- * - earned: Takes the final total_reward and converts to currency (×0.01)
- * - min: Sum of minimum rewards (1 × magnitude ÷ ratio) across all trials
- * - max: Sum of maximum rewards (10 × duration × magnitude ÷ ratio) across all trials
- * 
- * Returns zero values if no trials found or calculations result in NaN.
- */
-function computeRelativePiggyTasksBonus(trialphase) {
-    const trials = jsPsych.data.get().filter({trialphase});
-
-    if (trials.count() === 0) {
-        // console.log(`No trials found for ${trialphase}. Returning default values.`);
-        return { earned: 0, min: 0, max: 0 };
-    }
-
-    const earned = trials.select('total_reward').values.slice(-1)[0] * 0.01;
-    const values = trials.values();
-
-    const min = values.reduce((sum, trial) => 
-        sum + (1 * trial.timeline_variables.magnitude * 0.01 / trial.timeline_variables.ratio), 0);
-
-    const max = values.reduce((sum, trial) => 
-        sum + (10 * trial.trial_duration / 1000 * 
-            (trial.timeline_variables.magnitude * 0.01 / trial.timeline_variables.ratio)), 0);
-
-    return { 
-        earned: isNaN(earned) ? 0 : earned, 
-        min: isNaN(min) ? 0 : min, 
-        max: isNaN(max) ? 0 : max
-    };
-};
-
 export {
     shakePiggy,
-    updatePiggyTails,
-    computeRelativePiggyTasksBonus
+    updatePiggyTails
 }

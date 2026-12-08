@@ -173,4 +173,3 @@ The task records comprehensive trial-by-trial data including:
 - **Strategic decisions**: Ship selections for reward collection attempts
 - **Economic outcomes**: Rewards earned vs effort costs
 - **Efficiency measures**: Success rates and optimal decision-making patterns
-- **Bonus calculations**: Total earnings for participant compensation

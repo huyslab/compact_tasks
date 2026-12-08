@@ -171,7 +171,7 @@ function createPreloadTrial(images, task_name) {
  * URL parameters that must not be forward-filled onto every trial row.
  *
  * jsPsych's addProperties applies to all existing and future trials, so a stringified study
- * configuration or bonus state would be duplicated across the whole dataset. These are
+ * configuration or session state would be duplicated across the whole dataset. These are
  * captured once instead and sent as their own fields in the REDCap payload (see
  * saveDataREDCap); session_state is additionally already parsed into window.session_state.
  */

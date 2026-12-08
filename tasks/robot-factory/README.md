@@ -62,8 +62,8 @@ Presses made *before* the response window opens are recorded in `press_times` as
 | `plugin-robot-gng.js` | One trial: the factory scene, the response window, the outcome |
 | `plugin-robot-instructions.js` | Paged instructions drawn inside the scene, with per-page rune and scanner colour |
 | `plugin-robot-comprehension.js` | The multiple-choice comprehension check |
-| `timeline.js` | Assembles the task; state updates, REDCap saves, bonus accounting |
-| `utils.js` | Rune assignment, runsheet expansion, resumption, bonus computation |
+| `timeline.js` | Assembles the task; state updates, REDCap saves |
+| `utils.js` | Rune assignment, runsheet expansion, resumption, points total |
 | `instructions.js` | Instruction text, practice loops, comprehension loop |
 | `styles.css` | The factory scene |
 | `sequences/trial_sequence.js` | The runsheets (ported verbatim) and the confusing-feedback schedule |
@@ -90,10 +90,6 @@ The runes are the right thing to vary, and the only thing that needs to. What a 
 **Elianto is not used in the main task.** It is a Latin display font whose glyphs stay recognisable as letters, which would let participants verbally label and rehearse the cues; the two BACS alphabets (Brussels Artificial Character Set) are built to be letter-like but non-nameable. Elianto remains the `practice_rune_set`, where the four practice robots wear the digits `1`–`4` and being easy to tell apart is the point.
 
 The original study shipped six counterbalanced runsheets used in fixed pairs, and shuffled the order of the pair per participant; this port uses the `s00`/`s03` pair and always runs `s00` first. If a study ever needs genuinely distinct orders, the other four are in the upstream repo at `app/static/js/pit-runsheets.js`.
-
-## Bonus
-
-The task earns points, while the rest of the battery is denominated in pounds, and `computeTotalBonus` pools `{earned, min, max}` across tasks — so a task's weight in the shared pool is its `max − min` range. Points are therefore converted at `points_to_pounds`, **0.01 by default** (a point is a penny), which gives this task a range of about £22 against reversal's £148. Raise it to weight the task more heavily; the value only affects the bonus split, never what the participant sees.
 
 ## Resumption
 

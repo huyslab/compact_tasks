@@ -1,5 +1,5 @@
 // Import functions 
-import { postToParent, saveDataREDCap, updateBonusState, updateState, showTemporaryWarning, kickOut, fullscreen_prompt } from '@utils/index.js';
+import { postToParent, saveDataREDCap, updateState, showTemporaryWarning, kickOut, fullscreen_prompt } from '@utils/index.js';
 import { shakePiggy, updatePiggyTails} from "./utils.js";
 
 // Trial sequence for vigour task - each trial specifies piggy properties and duration
@@ -401,7 +401,6 @@ function piggyBankTrial(settings) {
       // Save data at regular intervals and end of task
       if (vigourTrialCounter % (VIGOUR_TRIALS.length / 3) == 0 || vigourTrialCounter == VIGOUR_TRIALS.length) {
         saveDataREDCap(3);
-        updateBonusState(settings);
       }
       
       // Clean up fullscreen event listeners

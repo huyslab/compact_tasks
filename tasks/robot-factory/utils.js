@@ -2,7 +2,7 @@
  * Robot Factory go/no-go task utilities
  *
  * Builds the trial list from a runsheet, draws the per-participant rune assignment, and
- * computes the task's contribution to the bonus.
+ * totals the points earned.
  *
  * The design is Sam Zorowitz's orthogonalised go/no-go ("Robot Factory") task: four robot types
  * cross the action that pays (go / no-go) with valence (win points / avoid losing points), so
@@ -69,13 +69,12 @@ const ROBOT_GNG_COLORS = {
 };
 
 /**
- * Settings the scoring functions need but cannot be handed: the registry calls computeBonus
- * with no arguments, so createRobotGNGTimeline stashes them here instead.
+ * Settings totalRobotGNGPoints needs but cannot be handed (it is called from a stimulus
+ * function), so createRobotGNGTimeline stashes them here instead.
  *
- * `pointsToPounds` converts task points for a module's shared bonus pool; `taskName` is the
- * trialphase written by the main blocks, which is what separates them from the practice trials.
+ * `taskName` is the trialphase written by the main blocks, which is what separates them from
+ * the practice trials.
  */
-let pointsToPounds = 0.01;
 let taskName = 'robot_gng';
 
 /**
@@ -113,13 +112,10 @@ function seedRobotGNGRandom(seed) {
 }
 
 /**
- * Records the settings used by computeRelativeRobotGNGBonus and totalRobotGNGPoints.
+ * Records the settings used by totalRobotGNGPoints.
  * @param {Object} settings - Task configuration settings
  */
 function configureRobotGNGScoring(settings) {
-    if (typeof settings.points_to_pounds === 'number' && Number.isFinite(settings.points_to_pounds)) {
-        pointsToPounds = settings.points_to_pounds;
-    }
     if (settings.task_name) {
         taskName = settings.task_name;
     }
@@ -338,7 +334,7 @@ function expandConfusingSchedule(nTrials) {
  * @returns {Array<Array<Object>>} One array of trial parameter objects per block
  */
 function buildRobotGNGBlocks(settings, aesthetics) {
-    // Without its runsheet the task would show only its finish and bonus screens and report
+    // Without its runsheet the task would show only its finish screen and report
     // itself complete with no trials. Throwing here happens while the timeline is built, before
     // the runner signals a successful load, so the website shows its load-error dialog and the
     // participant can try again.
@@ -414,32 +410,12 @@ function buildRobotGNGBlocks(settings, aesthetics) {
 }
 
 /**
- * Computes the task's contribution to the module bonus.
- *
- * Points are converted to pounds at `points_to_pounds` so this task can be pooled with the
- * money-denominated tasks in the battery. `min` and `max` are the worst and best outcomes that
- * were actually available given the (partly misleading) feedback presented, which is what makes the
- * proportion comparable across tasks.
- *
- * @returns {Object} `{earned, min, max}` in pounds
- */
-function computeRelativeRobotGNGBonus() {
-    const data = jsPsych.data.get().filter({ trial_type: 'robot-gng', trialphase: taskName });
-
-    const earned = data.select('outcome_points').sum() * pointsToPounds;
-    const min = data.select('outcome_points_min').sum() * pointsToPounds;
-    const max = data.select('outcome_points_max').sum() * pointsToPounds;
-
-    return { earned, min, max };
-}
-
-/**
  * Total points earned so far in the task proper, for display to the participant.
  * @returns {number} Points earned
  */
 function totalRobotGNGPoints() {
     // This sitting only: after a resumption the earlier sitting's points are not in jsPsych's
-    // data and are not banked until the task finishes (the same limitation as reversal).
+    // data.
     return jsPsych.data.get()
         .filter({ trial_type: 'robot-gng', trialphase: taskName })
         .select('outcome_points').sum();
@@ -454,7 +430,6 @@ export {
     drawRuneAssignment,
     buildRobotGNGBlocks,
     seedRobotGNGRandom,
-    computeRelativeRobotGNGBonus,
     totalRobotGNGPoints,
     configureRobotGNGScoring
 };

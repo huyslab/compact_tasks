@@ -15,7 +15,6 @@ import {
     fullscreen_prompt,
     canBeWarned,
     updateState,
-    updateBonusState,
     saveDataREDCap } from "@utils/index.js"
 
 // First preload for task
@@ -98,9 +97,6 @@ function generateReversalBlocks(settings) {
 
                                     // Update progress state for potential resumption
                                     updateState(`reversal_block_${block_number}_trial_${trial_number}`, false)
-
-                                    // Update bonus calculation
-                                    updateBonusState(settings);
 
                                     // Count total trials completed
                                     const n_trials = jsPsych.data.get().filter({trial_type: "reversal"}).count()
@@ -300,38 +296,6 @@ function reversalInstructions(settings) {
 }
 
 /**
- * Calculates relative bonus earnings for the reversal task
- * 
- * Computes participant's earnings relative to theoretical minimum and maximum
- * possible performance to determine bonus payment.
- * 
- * @returns {Object} Object containing earned amount, minimum possible, and maximum possible
- * @returns {number} returns.earned - Actual earnings (sum of coin values)
- * @returns {number} returns.min - Minimum possible earnings (all pennies)
- * @returns {number} returns.max - Maximum possible earnings (all pounds)
- */
-const computeRelativeReversalBonus = () => {
-
-    // Get all reversal task data
-    const reversal_data = jsPsych.data.get().filter({trial_type: "reversal"});
-
-    const n_trials = reversal_data.values().length;
-
-    // Compute theoretical performance bounds
-    const max_sum = n_trials; // Best case: one pound (£1) on every trial
-    const min_sum = n_trials * 0.01; // Worst case: one penny (£0.01) on every trial
-
-    // Compute the actual sum of coins earned
-    const earned_sum = reversal_data.select("chosen_feedback").sum();
-
-    return {
-        earned: earned_sum, 
-        min: min_sum, 
-        max: max_sum
-    }
-}
-
-/**
  * Creates the complete timeline for the reversal learning task
  * 
  * Assembles preloading, instructions, and task blocks into a single timeline
@@ -354,4 +318,4 @@ function createReversalTimeline(settings) {
     return procedure;
 }
 
-export { createReversalTimeline, computeRelativeReversalBonus }
+export { createReversalTimeline }

@@ -189,8 +189,8 @@
 
     <script type="module">
         // Import task registry functions
-        import { createModuleTimeline, createTaskTimeline, dropRestartedTaskBonus, getModule, getTask, getTaskInfo } from '@api/index.js';
-        import { bonusTrial, enterExperiment, getResumptionState, saveDataREDCap,
+        import { createModuleTimeline, createTaskTimeline, getModule, getTask, getTaskInfo } from '@api/index.js';
+        import { endExperiment, enterExperiment, getResumptionState, saveDataREDCap,
                  signalLoadSuccess } from '@utils/index.js';
 
         // Initialize jsPsych. The pause/resume hook is installed by enterExperiment, which
@@ -320,23 +320,6 @@
             ].filter(Boolean).join(', ');
         }
 
-        const bonusRules = {
-            reversal: {
-                max_bonus: 1.00,
-                min_prop_bonus: 0.00
-            },
-            vigour: {
-                max_bonus: 1.00,
-                min_prop_bonus: 0.00
-            },
-            // Same as the other tasks pending the study's decision; without an entry the bonus
-            // screen showed £NaN
-            robot_gng: {
-                max_bonus: 1.00,
-                min_prop_bonus: 0.00
-            }
-        };
-
         // Function to run the experiment
         async function runExperiment() {
             try {
@@ -376,7 +359,7 @@
                     const moduleTimeline = await createModuleTimeline(moduleName, { session: sessionKey, sequence: sessionKey });
                     signalLoadSuccess();
                     // The module's own elements include its end message, which saves the data
-                    // and ends the task (endExperiment); it carries no bonus of its own.
+                    // and ends the task (endExperiment).
                     const fullModuleTimeline = [enterExperiment, ...moduleTimeline];
                     if (window.simulating) {
                         await jsPsych.simulate(fullModuleTimeline, "visual", {
@@ -409,12 +392,6 @@
                     : taskName === "robot_gng" ? { session: sequence, sequence }
                     : {};
 
-                // A single task resumed after an interruption (it has a saved state) that runs
-                // again from its first trial replaces, rather than adds to, its banked bonus
-                if (window.last_state && window.last_state !== 'none') {
-                    dropRestartedTaskBonus(taskName, taskConfig);
-                }
-
                 const timeline = await createTaskTimeline(taskName, taskConfig);
                 console.log('Timeline created:', timeline);
 
@@ -423,22 +400,23 @@
                 // the participant with its normal recovery dialog.
                 signalLoadSuccess();
 
-                const standaloneModule = {
-                    elements: [
-                        {
-                            type: "task",
-                            name: taskName,
-                            __task: getTask(taskName)
-                        }
-                    ],
-                    ...bonusRules[taskName]
+                // Last screen of a single task: saves the data and tells the website the task is
+                // done (endExperiment). A module's own end message does this for a module.
+                const endTrial = {
+                    type: jsPsychHtmlButtonResponse,
+                    css_classes: ['instructions'],
+                    stimulus: `<p>Thank you for completing this task!</p>
+                        <p>When you click Continue, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
+                    choices: ['Continue'],
+                    data: { trialphase: 'task_end' },
+                    on_finish: endExperiment
                 };
 
                 // Create the complete timeline
                 const fullTimeline = [
                     enterExperiment,
                     ...timeline,
-                    bonusTrial(standaloneModule)
+                    endTrial
                 ];
 
                 // Run the experiment

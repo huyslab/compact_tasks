@@ -4,7 +4,6 @@
  */
 
 // Import and re-export all utility modules
-export * from './bonus.js';
 export * from './calculations.js';
 export * from './data-handling.js';
 export * from './participation-validation.js';

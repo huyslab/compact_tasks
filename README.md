@@ -258,7 +258,7 @@ console.log(taskInfo.defaultConfig);  // Shows default values
 ### Utility Functions
 
 - `enterExperiment` - Standard fullscreen entry point for experiments
-- Various bonus calculation, data handling, and resumption utilities in `/core/utils/`
+- Various data handling and resumption utilities in `/core/utils/`
 
 ### Task Names
 

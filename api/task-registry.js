@@ -1,15 +1,15 @@
 // api/task-registry.js
 // This module defines a registry for tasks in the API, allowing for easy management and execution of tasks.
 
-import { computeRelativeCardChoosingBonus, createCardChoosingTimeline, createPostLearningTestTimeline } from '@tasks/card-choosing/index.js';
+import { createCardChoosingTimeline, createPostLearningTestTimeline } from '@tasks/card-choosing/index.js';
 import { createDelayDiscountingTimeline } from '@tasks/delay-discounting/index.js';
 import { createMaxPressTimeline } from '@tasks/max-press-test/task.js';
-import { createVigourTimeline, computeRelativePiggyTasksBonus, createPITTimeline, createVigourTestTimeline } from '@tasks/piggy-banks/index.js';
+import { createVigourTimeline, createPITTimeline, createVigourTestTimeline } from '@tasks/piggy-banks/index.js';
 import { createPavlovianLotteryTimeline } from '@tasks/pavlovian-lottery/task.js';
-import { createControlTimeline, computeRelativeControlBonus } from '@tasks/control/index.js';
+import { createControlTimeline } from '@tasks/control/index.js';
 import { createOpenTextTimeline } from '@tasks/open-text/index.js';
-import { createReversalTimeline, computeRelativeReversalBonus } from '@tasks/reversal/index.js';
-import { createRobotGNGTimeline, computeRelativeRobotGNGBonus } from '@tasks/robot-factory/index.js';
+import { createReversalTimeline } from '@tasks/reversal/index.js';
+import { createRobotGNGTimeline } from '@tasks/robot-factory/index.js';
 import { createAcceptabilityTimeline } from '@tasks/acceptability-judgment/index.js';
 import { createMedicationQuestionnaireTimeline } from '@tasks/medication-questionnaire/index.js';
 
@@ -18,7 +18,6 @@ export const TaskRegistry = {
     name: 'PILT',
     description: 'A task measuring probabilistic instrumental learning in a card choosing scenario',
     createTimeline: createCardChoosingTimeline,
-    computeBonus: computeRelativeCardChoosingBonus,
     defaultConfig: {
         task_name: "pilt",
         n_choices: 2,
@@ -62,7 +61,6 @@ export const TaskRegistry = {
     name: 'WM',
     description: 'Anne Collins\'s RLWM task',
     createTimeline: createCardChoosingTimeline,
-    computeBonus: computeRelativeCardChoosingBonus,
     defaultConfig: {
         task_name: "wm",
         n_choices: 3,
@@ -164,7 +162,6 @@ export const TaskRegistry = {
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: ['vigour_test_'],
     createTimeline: createVigourTestTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
     },
     requirements: {
@@ -180,7 +177,6 @@ export const TaskRegistry = {
     name: 'reversal',
     description: 'A task measuring probabilistic instrumental reversal learning, using a two squirrel cover story.',
     createTimeline: createReversalTimeline,
-    computeBonus: computeRelativeReversalBonus,
     defaultConfig: {
       task_name: "reversal",
       n_trials: 150,
@@ -203,7 +199,7 @@ export const TaskRegistry = {
         enabled: true
     },
     configOptions: {
-        task_name: "The name of the task as it would appear in the bonus object. Default is 'reversal'.",
+        task_name: "The name of the task, used for state updates. Default is 'reversal'.",
         n_trials: "Total number of trials in the reversal task. Default is 150.",
         sequence: "The key for the sequence to use for the reversal task. Default is 'wk0'.",
         session: "Session identifier to govern session-specific behaviour. Default is 'wk0'. Should be deprecated, with settings exposed.",
@@ -214,7 +210,6 @@ export const TaskRegistry = {
     name: 'Robot Factory Go/No-Go',
     description: 'Sam Zorowitz\'s orthogonalised go/no-go task, in which robots on a factory conveyor must be repaired or ignored. Crossing the action that pays (go/no-go) with valence (winning points vs avoiding losing them) separates instrumental learning from Pavlovian bias.',
     createTimeline: createRobotGNGTimeline,
-    computeBonus: computeRelativeRobotGNGBonus,
     defaultConfig: {
       task_name: "robot_gng",
       n_blocks: 1,
@@ -227,7 +222,6 @@ export const TaskRegistry = {
       practice_streak: 5,
       max_practice_trials: 50,
       max_instruction_fails: 3,
-      points_to_pounds: 0.01,
       save_every_n_trials: 40,
       sequence: 'wk0',
       session: 'wk0',
@@ -251,7 +245,7 @@ export const TaskRegistry = {
         enabled: false
     },
     configOptions: {
-        task_name: "The name of the task, used for state updates, data field prefixes and the bonus object. Default is 'robot_gng'.",
+        task_name: "The name of the task, used for state updates and data field prefixes. Default is 'robot_gng'.",
         n_blocks: "How many of the runsheets in the loaded sequence to run, at 120 trials each. Default is 1 (the first runsheet and the first half of the confusing-feedback schedule); 2 runs the full original task.",
         include_instructions: "Whether to run the instructions and the four practice robots before the task. Default is true.",
         animation_duration: "How long the robot takes to walk into the scanner before responses are accepted, in milliseconds. Default is 1500.",
@@ -262,7 +256,6 @@ export const TaskRegistry = {
         practice_streak: "After one go with each of the four practice robots, a mixed block of all four (random order) runs until this many in a row are correct. Default is 5.",
         max_practice_trials: "Practice trials in all (introductions included) after which the participant continues regardless, with `<task_name>_practice_capped` set. Default is 50.",
         max_instruction_fails: "Attempts at the comprehension check after which the participant continues regardless. Failures are recorded in `<task_name>_instruction_fail`. Default is 3.",
-        points_to_pounds: "Pounds per task point, used when folding this task into a module's shared bonus pool. Default is 0.01 (a point is a penny), which gives the task a smaller share of the pool than the money-denominated tasks; raise it to weight the task more heavily.",
         save_every_n_trials: "How often to push data to REDCap, in trials. Default is 40.",
         sequence: "The key for the sequence file to load - 'wk0' or 'wk2'. Both resolve to the same file, since the trial sequence does not vary by session. Default is 'wk0'.",
         session: "Which of the two session variants to run: 'wk0' or 'wk2'. Selects the rune alphabet (wk0 uses BACS1, wk2 uses BACS2 - see SESSION_RUNE_SETS in the task's utils.js). The runes are the only thing that differs, because the rune-to-action mapping is the part a participant learns and could otherwise carry into the next session; the scanner colours are instructed each time, so they stay the same. Default is 'wk0'.",
@@ -273,7 +266,6 @@ export const TaskRegistry = {
     name: 'Delay Discounting Task',
     description: 'Measure preferences for smaller-sooner vs larger-later monetary rewards',
     createTimeline: createDelayDiscountingTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       default_response_deadline: 4000,
       long_response_deadline: 6000,
@@ -292,17 +284,13 @@ export const TaskRegistry = {
   vigour: {
     name: 'Vigour Task',
     description: 'A task measuring instrumental action vigour as a function of reward rate',
-    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
-    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
-    restartsOnResume: true,
     createTimeline: createVigourTimeline,
-    computeBonus: () => computeRelativePiggyTasksBonus('vigour_trial'), 
     defaultConfig: {
       task_name: "vigour",
       preferredOrientation: "portrait",
     },
     configOptions: {
-      task_name: "The name of the task as it would appear in the bonus object. Default is 'vigour'.",
+      task_name: "The name of the task, used for state updates. Default is 'vigour'.",
       preferredOrientation: "Preferred device orientation on phones ('portrait' or 'landscape'). On a phone held in the other orientation, a 'please rotate' overlay blocks the task until it is rotated; tablets and desktop are exempt. Default is 'portrait' for vigour."
     },
     requirements: {
@@ -318,16 +306,12 @@ export const TaskRegistry = {
     // The prefixes of the state names this task writes, so a module can tell which task a
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: ['pit_'],
-    // Resumed at any point, this task runs again from its first trial, so a bonus it banked
-    // before the interruption is replaced by the new run's, not added to it (createModuleTimeline).
-    restartsOnResume: true,
     createTimeline: createPITTimeline,
-    computeBonus: () => computeRelativePiggyTasksBonus('pit_trial'),
     defaultConfig: {
       task_name: "PIT",
     },
     configOptions: {
-      task_name: "The name of the task as it would appear in the bonus object. Default is 'PIT'."
+      task_name: "The name of the task, used for state updates. Default is 'PIT'."
     },
     requirements: {
       css: ['@tasks/piggy-banks/styles.css'],
@@ -340,7 +324,6 @@ export const TaskRegistry = {
     name: 'Control Task',
     description: 'Measure control-seeking, information-seeking, and reward-seeking behaviour',
     createTimeline: createControlTimeline,
-    computeBonus: computeRelativeControlBonus,
     defaultConfig: {
       session: "wk0",
       max_instruction_fails: 3,
@@ -360,7 +343,7 @@ export const TaskRegistry = {
         max_instruction_fails: "Maximum number of instruction quiz failures allowed before continuing to the task. Default is 3.",
         default_response_deadline: "Default response deadline in milliseconds. Default is 4000 (4 seconds).",
         long_response_deadline: "Extended response deadline in milliseconds for trials where no deadline warning is displayed. This allows a softer regime for participant populations who need it. Default is 6000 (6 seconds).",
-        task_name: "The name of the task as it would appear in the bonus object, and for monitoring warnings. Default is 'control'.",
+        task_name: "The name of the task, used for state updates and monitoring warnings. Default is 'control'.",
         warning_expected_n_back: "How many jsPsych trials back to check for the previous deadline warning. Default is 2."
     }
   },
@@ -371,7 +354,6 @@ export const TaskRegistry = {
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: ['max_press_rate_'],
     createTimeline: createMaxPressTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       duration: 7000,  
       validKey: 'j',
@@ -396,7 +378,6 @@ export const TaskRegistry = {
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: ['pavlovian_lottery_', 'prepilt_conditioning_'],
     createTimeline: createPavlovianLotteryTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       initial_movement_delay: 50,
       reel_spin_duration: 1500,
@@ -424,7 +405,6 @@ export const TaskRegistry = {
     name: 'Open Text Questions',
     description: 'A task for answering open text questions',
     createTimeline: createOpenTextTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       min_words: 30,
       prevent_paste: true,
@@ -460,7 +440,6 @@ export const TaskRegistry = {
     name: 'Medication Questionnaire',
     description: 'A short touchscreen questionnaire about the medication the participant was invited to the study for, asked at the start of a session',
     createTimeline: createMedicationQuestionnaireTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       task_name: "medication_questionnaire",
       include_intro: true,
@@ -493,7 +472,6 @@ export const TaskRegistry = {
     // saved state belongs to when it resumes (see createModuleTimeline).
     statePrefixes: [],
     createTimeline: createAcceptabilityTimeline,
-    computeBonus: () => 0, // No bonus computation for this task
     defaultConfig: {
       task_name: "task",
       game_description: "game you have just completed"

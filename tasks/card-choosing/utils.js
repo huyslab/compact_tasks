@@ -1,6 +1,5 @@
 import { 
   saveDataREDCap, 
-  updateBonusState,
   canBeWarned,
   noChoiceWarning,
   kickOut,
@@ -106,9 +105,8 @@ const interBlockMsg = (settings) => {
             trialphase: "card_choosing_inter_block",
         },
         on_start: () => {
-            // Save progress and update bonus calculations
+            // Save progress
             saveDataREDCap();
-            updateBonusState(settings);
         },
         on_finish: () => { 
             // Reset early stop flag for next block
