@@ -161,7 +161,7 @@ export function createPavlovianLotteryTimeline(settings) {
                 </tr>
             </table>
         </div>
-        <p>Your bonus payment will depend on the coins you find in this task and the next ones. Each coin adds to your bonus, but broken coins reduce it.</p>
+        <p>Pay close attention to which patterns earn coins and which break them.</p>
       `
     ],
     show_clickable_nav: true,

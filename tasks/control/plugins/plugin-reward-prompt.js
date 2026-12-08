@@ -158,7 +158,7 @@ var jsPsychRewardPrompt = (function (jspsych) {
           {
             html: `
               <p>From now on, we will give you a <strong>target fruit island</strong></p>
-              <p><strong>If you manage to reach it</strong>, you can earn the coin as a bonus<br>At the end of the game, you’ll earn a proportion of the total coins collected</p>
+              <p><strong>If you manage to reach it</strong>, you earn the coin<br>Try to collect as many coins as you can</p>
               <p>Use what you learned about home fruit islands and ocean currents</p>
               <p><strong>When you are ready, press <span class="spacebar-icon">&nbsp;→&nbsp;</span> to continue</strong></p>
             `,
