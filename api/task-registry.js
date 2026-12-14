@@ -175,7 +175,7 @@ export const TaskRegistry = {
     }
   },
   reversal: {
-    name: 'reversal',
+    name: 'Reversal',
     description: 'A task measuring probabilistic instrumental reversal learning, using a two squirrel cover story.',
     createTimeline: createReversalTimeline,
     defaultConfig: {

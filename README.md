@@ -1,7 +1,16 @@
-# RELMED Task Battery
+# CoMPACT Task Battery
 
-## Overview
-This repository aims to provide easy to customize code for the RELMED task battery. This system provides a standardized interface for creating and combining experimental timelines, making it easy to build complete experiments from individual task components. The framework is built on top of jsPsych and follows a modular architecture that promotes code reusability and consistency across different experimental paradigms.
+CoMPACT uses jsPsych to run individual tasks and multi-task modules adapted from the RELMED task battery.
+
+## Preview a task or module
+
+From the repository root, run `python3 -m http.server 4173 --bind 127.0.0.1` and open [the selector](http://127.0.0.1:4173/).
+
+1. Use a test ID (default `TST`) and choose a context and session. Session 1 uses `wk0`, Session 2 uses `wk2`, and **Practice** uses the shorter practice variants.
+2. Choose **Modules** or **Single tasks**. The selector reads both registries and disables unavailable choices. For Fishing Net, choose the schedule and creature set separately.
+3. Use **Regular** to play or **Simulate** for jsPsych auto-play. Control previews use the task's built-in speed-up during simulation. Start the preview, open it in a new tab, or copy the link. The selector remembers your choices in the current tab.
+
+Selector links include `preview=1`. In both CoMPACT (`context=relmed`) and Prolific, preview results stay in jsPsych and no study progress or data is sent. **Keep this flag on test links.** The website's normal launch and save behaviour still applies without it, even with `simulate=1`.
 
 ## Available Tasks
 
@@ -33,8 +42,10 @@ The battery currently includes the following experimental tasks:
 ## Repository Structure
 
 ```
-relmed_task_battery/
+compact_tasks/
 ├── README
+├── index.html                    # Task and module preview selector
+├── experiment.html               # Shared experiment entry point
 ├── api/                          # Task registry and unified interface
 │   ├── index.js                 # Main API entry point
 │   ├── task-registry.js         # Task definitions and configuration
@@ -109,8 +120,10 @@ Modules are predefined collections of tasks designed to be completed in a single
 
 #### Available Modules
 
-- **`full_battery`**: Complete RELMED task battery with all tasks and questionnaires
-- **`screening`**: Shortened version for participant screening with key tasks
+- `practice` runs the short CoMPACT practice session.
+- `pilt_to_test` runs the study sequence from the Max Press Test to the Post PILT Test.
+- `gng` runs Robot Factory and its acceptability questions.
+- `full_battery` runs the longer RELMED battery with breaks. Press **C** to continue after a break.
 
 #### Using Modules
 
@@ -119,17 +132,17 @@ Modules are predefined collections of tasks designed to be completed in a single
 import { createModuleTimeline, getModuleInfo, listModules } from '/api/index.js';
 
 // Get information about available modules
-console.log(listModules()); // ['full_battery', 'screening']
-console.log(getModuleInfo('screening')); // Detailed module information
+console.log(listModules()); // ['full_battery', 'practice', 'pilt_to_test', 'gng']
+console.log(getModuleInfo('practice')); // Detailed module information
 
 // Create timeline for a module
-const timeline = await createModuleTimeline('screening', {
-    session: 'screening',
-    sequence: 'screening'
+const timeline = await createModuleTimeline('practice', {
+    session: 'practice',
+    sequence: 'practice'
 });
 
 // Run the experiment
-await jsPsych.run([enterExperiment, ...timeline, exitFullscreen]);
+await jsPsych.run([enterExperiment, ...timeline]);
 ```
 
 #### Module Configuration
@@ -142,10 +155,10 @@ Modules support three levels of configuration (in order of precedence):
 ```javascript
 // Module definition example (from module-registry.js)
 {
-    name: "Screening Module",
+    name: "Practice Module",
     moduleConfig: {           // Applied to all tasks
-        session: "screening",
-        sequence: "screening"
+        session: "practice",
+        sequence: "practice"
     },
     elements: [
         { type: "task", name: "PILT", config: { present_pavlovian: false } }, // Task-specific config
@@ -154,7 +167,7 @@ Modules support three levels of configuration (in order of precedence):
 }
 
 // Runtime configuration overrides everything
-const timeline = await createModuleTimeline('screening', {
+const timeline = await createModuleTimeline('practice', {
     session: 'custom_session'  // This will override moduleConfig.session
 });
 ```
@@ -275,16 +288,14 @@ console.log(taskInfo.defaultConfig);  // Shows default values
 ### Task Names
 
 Use these exact strings when calling `createTaskTimeline()`:
-- `'PILT'`, `'WM'`, `'post_learning_test'`, `'post_PILT_test'`, `'post_WM_test'`
+- `'PILT'`, `'WM'`, `'post_PILT_test'`, `'post_WM_test'`
 - `'delay_discounting'`, `'vigour'`, `'vigour_test'`, `'PIT'` 
 - `'control'`, `'max_press_test'`, `'pavlovian_lottery'`, `'open_text'`
 - `'reversal'`, `'acceptability_judgment'`, `'medication_questionnaire'`, `'robot_gng'`, `'fishing_net'`
 
 ### Module Names
 
-Use these exact strings when calling `createModuleTimeline()`:
-- `'full_battery'` - Complete RELMED task battery 
-- `'screening'` - Shortened screening version
+Use the keys from [Available Modules](#available-modules) when calling `createModuleTimeline()`.
 
 ## Examples
 
@@ -301,32 +312,13 @@ Complete working examples are available in the `examples/` folder:
 
 Each example demonstrates proper file loading, API usage, and task configuration for that specific task type.
 
-### Module Example
-- `experiment.html` - Complete module-based experiment using `createModuleTimeline()`
+### Preview links
 
-This example shows how to:
-- Load all required dependencies for multiple tasks
-- Use URL parameters to select modules (`full_battery` vs `screening`)
-- Handle module configuration and timeline creation
-- Support simulation mode for testing
-
-**Key features demonstrated:**
-```javascript
-// Module selection based on URL parameter
-const module_name = session == "screening" ? 'screening' : 'full_battery';
-
-// Module timeline creation
-const timeline = await createModuleTimeline(module_name, settings);
-
-// Complete experiment structure
-const fullTimeline = [
-    enterExperiment,
-    ...timeline,
-    exitFullscreen
-];
-```
+The selector launches `experiment.html` with either `module` or `task`. For example, [play Practice](http://127.0.0.1:4173/experiment.html?preview=1&participant_id=TST&context=relmed&session=practice&module=practice) or [simulate Reversal in Session 2](http://127.0.0.1:4173/experiment.html?preview=1&participant_id=TST&context=relmed&session=wk2&task=reversal&simulate=1).
 
 ## Testing
+
+Run `npx playwright test preview-journey.spec.js` to check the selector on the phone, tablet and desktop profiles.
 
 Cross-device checks for the vigour, reversal, medication questionnaire, and fishing net tasks live under `validation/playwright/`, in two parts:
 

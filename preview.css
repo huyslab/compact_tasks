@@ -1,0 +1,161 @@
+:root {
+    color-scheme: light dark;
+    --bg: #f7f6f3;
+    --surface: #fff;
+    --muted: #f2f1ed;
+    --line: #dfded7;
+    --text: #1c211f;
+    --secondary: #656861;
+    --accent: #0f6b62;
+    --tint: #e6f3ef;
+    --on-accent: #fff;
+    --error: #b42318;
+    --mono: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #111312;
+        --surface: #191c1b;
+        --muted: #252927;
+        --line: #3a403d;
+        --text: #ecebe8;
+        --secondary: #adada8;
+        --accent: #67cbb9;
+        --tint: #18332e;
+        --on-accent: #0d1513;
+        --error: #f2877d;
+    }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden], p:empty, small:empty, ol:empty { display: none !important; }
+body {
+    max-width: 1152px;
+    margin: auto;
+    padding: 40px 24px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 'Geist', 'Avenir Next', 'Helvetica Neue', sans-serif;
+}
+header, .toolbar, .url-row, .new-tab { display: flex; gap: 10px; align-items: center; }
+header { margin-bottom: 26px; gap: 16px; }
+header svg { color: var(--accent); }
+h1 { font-size: 26px; letter-spacing: -.035em; }
+h2 { font-size: 19px; letter-spacing: -.02em; }
+p, .message { color: var(--secondary); }
+form { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.panel {
+    padding: 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 2px 5px #1c211f08;
+}
+.settings { display: grid; grid-template-columns: .86fr 1.12fr 1fr 1.12fr; gap: 14px; }
+fieldset, label, input, select { min-width: 0; border: none; }
+legend, .settings > label, aside label, #count { font-size: 13px; color: var(--secondary); }
+button, input, select { color: var(--text); font: inherit; accent-color: var(--accent); }
+button, select, input[type=checkbox], input[type=radio] { cursor: pointer; }
+button, select, input[type=text], .switch {
+    height: 40px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0 10px;
+    font-size: 14px;
+}
+input[type=text], select { width: 100%; display: block; }
+input[type=text], select, .settings .switch { margin-top: 6px; }
+:focus-visible, .switch label:has(:focus-visible), .option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+#errorMessage { grid-column: 1 / -1; color: var(--error); font-size: 13px; }
+[aria-invalid=true] { border-color: var(--error) !important; }
+
+.switch { display: flex; padding: 3px; background: var(--muted); gap: 3px; }
+.switch label {
+    flex: 1 0 auto;
+    cursor: pointer;
+    border-radius: 5px;
+    color: var(--secondary);
+    font-weight: 500;
+    display: grid;
+    place-items: center;
+}
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch label:has(:checked) { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px #16272026; }
+.toolbar { margin: 24px 0 14px; justify-content: space-between; }
+.toolbar .switch { flex: 0 1 260px; }
+#optionList fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.option {
+    display: flex;
+    gap: 12px;
+    align-items: start;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+.option input { width: 16px; height: 16px; margin-top: 3px; flex: none; }
+.option span { min-width: 0; overflow-wrap: anywhere; }
+.option strong { font-size: 15px; font-weight: 600; }
+.option code, .option small { display: block; margin-top: 3px; color: var(--secondary); }
+.option code { font: 12px var(--mono); }
+.option small { font-size: 13px; margin-top: 10px; }
+.option:has(:checked) { border-color: var(--accent); background: var(--tint); color: var(--accent); }
+.option:has(:disabled) { color: var(--secondary); background: transparent; border-style: dashed; cursor: not-allowed; }
+.option:hover:has(:enabled) { border-color: var(--accent); }
+
+aside { position: sticky; top: 16px; display: grid; gap: 16px; }
+#subtitle { font-size: 13px; margin-top: 4px; color: var(--accent); }
+#steps, #description { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 16px; }
+#variants { margin-top: 10px; font-size: 13px; }
+#steps { max-height: 360px; overflow-y: auto; padding-left: 28px; }
+#steps li { padding: 4px 0 4px 5px; }
+#steps li::marker { font: 12px var(--mono); color: var(--secondary); }
+#fishingSettings { display: grid; gap: 12px; grid-template-columns: 1.25fr 1fr; }
+#url { background: var(--muted); color: var(--secondary); font: 12px var(--mono); margin: 0; }
+.url-row { margin-top: 6px; gap: 6px; }
+.new-tab { gap: 8px; cursor: pointer; }
+.new-tab input { width: 16px; height: 16px; }
+button { font-weight: 600; white-space: nowrap; }
+#copyButton:hover { background: var(--muted); }
+#startButton { height: 44px; border: none; color: var(--on-accent); background: var(--accent); font-size: 15px; }
+#startButton:hover:enabled { filter: brightness(.9); }
+button:disabled { cursor: not-allowed; opacity: .5; }
+.notice { font-size: 12px; text-align: center; margin-top: -6px; }
+
+@media (max-width: 1080px) {
+    .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+    body { max-width: 740px; padding: 24px 16px; }
+    form { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    aside { position: static; }
+    #tasks { max-height: 40vh; overflow-y: auto; padding: 4px; margin: -4px; }
+}
+@media (max-width: 540px) {
+    body { padding: 18px 12px; }
+    header { gap: 12px; margin-bottom: 18px; }
+    h1 { font-size: 21px; }
+    .panel { padding: 14px; }
+    .toolbar { margin: 16px 0 10px; }
+    .toolbar .switch { flex-basis: 210px; }
+    #count { font-size: 12px; white-space: nowrap; }
+    .settings { gap: 12px 10px; }
+    .settings .switch, .settings select { font-size: 13px; }
+    #participantId { font-size: 16px; }
+    #optionList fieldset { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+    .option { padding: 10px 12px; align-items: center; }
+    .option input { margin-top: 0; }
+    .option small { margin-top: 3px; }
+    #modules .option code { display: inline-block; margin-left: 8px; }
+}
+@media (max-width: 370px) {
+    .settings { grid-template-columns: minmax(0, 1fr); }
+    header svg { width: 30px; }
+}

@@ -60,6 +60,8 @@ let warnedAboutParentOrigin = false;
  * @param {Function} fallback - Callback function to execute if messaging fails
  */
 function postToParent(message, fallback = () => {}) {
+    if (window.previewMode) return;
+
     try {
         if (window.parent && window.parent.postMessage) {
             const parentOrigin = getParentOrigin();
@@ -138,6 +140,12 @@ function updateState(state, save_data = true) {
  * @param {Function} callback - Callback function to execute after successful submission
  */
 function saveDataREDCap(retry = 1, extra_fields = {}, callback = () => {}) {
+    // Preview both contexts without posting to the study site or the Prolific endpoint.
+    // Tasks that advance on a successful checkpoint still need their callback.
+    if (window.previewMode) {
+        callback();
+        return;
+    }
 
     // Get data, remove stimulus string to reduce payload size
     const jspsych_data = jsPsych.data.get().ignore('stimulus').json();
@@ -263,7 +271,7 @@ function saveDataREDCap(retry = 1, extra_fields = {}, callback = () => {}) {
 function endExperiment() {
 
     // Print end experiment message
-    console.log("Experiment finished. Sending final data...");
+    console.log(window.previewMode ? "Preview finished. No data sent." : "Experiment finished. Sending final data...");
 
     // Remove beforeunload event listener to allow page navigation
     window.removeEventListener('beforeunload', preventRefresh);
