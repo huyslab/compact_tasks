@@ -201,7 +201,8 @@ export async function createFishingNetTimeline(rawSettings = {}) {
         }
     });
 
-    if (parsedResume) {
+    // A saved last catch goes straight to the summary.
+    if (parsedResume && parsedResume.totalTrials < nTrials) {
         timeline.push({
             type: jsPsychHtmlButtonResponse,
             css_classes: ['fn-card', 'fn-quiz-card'],
@@ -231,9 +232,9 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                 // Preserve the restored checkpoint until a new catch is durably saved
             }
         });
-    } else if (settings.include_instructions !== false) {
+    } else if (!parsedResume && settings.include_instructions !== false) {
         timeline.push(...fishingNetInstructions(settings, instanceId));
-    } else {
+    } else if (!parsedResume) {
         timeline.push({
             type: jsPsychCallFunction,
             func: () => {
@@ -363,10 +364,9 @@ export async function createFishingNetTimeline(rawSettings = {}) {
             updateBonusState(bonusSettings);
 
             const blockNumber = curBlock().block;
-            const compactContents = Number(runState.bucketContents.toFixed(6));
             const checkpointState = data.net_completed
                 ? `${settings.task_name}_block_${blockNumber}_finish_total_${runState.totalTrials}_nets_${runState.blocksCompleted}`
-                : `${settings.task_name}_block_${blockNumber}_trial_${data.trial_in_block}_total_${runState.totalTrials}_nets_${runState.blocksCompleted}_item_${runState.bucketItem}_contents_${compactContents}_invested_${runState.trialsInvested}`;
+                : `${settings.task_name}_block_${blockNumber}_trial_${data.trial_in_block}_total_${runState.totalTrials}_nets_${runState.blocksCompleted}_item_${runState.bucketItem}_contents_${runState.bucketContents}_invested_${runState.trialsInvested}`;
 
             if (data.net_completed || runState.totalTrials % checkpointInterval === 0 || runState.totalTrials >= nTrials) {
                 saveAndAdvanceCheckpoint(checkpointState);

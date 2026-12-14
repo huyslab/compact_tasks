@@ -727,7 +727,7 @@ export function renderFishingStageHTML(viewState) {
                     <span class="fn-reward-bag">${CREATURE_SVGS.money_bag}</span>
                 </div>
                 <p class="fn-prompt-title">${isPreview ? 'One full net' : 'Well done, you filled a net!'}</p>
-                ${isPreview || isPractice ? '' : '<p class="fn-prompt-sub">Moving to a new fishing spot with a fresh net.</p>'}
+                ${isPreview || isPractice || catchesRemaining === 0 ? '' : '<p class="fn-prompt-sub">Moving to a new fishing spot with a fresh net.</p>'}
                 ${isPreview ? '' : `<button type="button" class="fn-btn fn-btn-primary" id="fn-finish-block-btn">${btnText}</button>`}
             </div>
         `;

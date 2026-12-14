@@ -12,6 +12,7 @@ import {
     getCreatures,
     getOrderedOptions,
     parseFishingNetResumption,
+    renderFishingStageHTML,
     resolveFishingNetSchedule,
     resolveFishingNetStimulusSet,
     shouldRunSpatialTask,
@@ -191,6 +192,20 @@ test('bonus maximum counts exact fills with and without response deadlines', () 
     }
 });
 
+test('a full net announces another fishing spot only if catches remain', () => {
+    const finish = totalTrialsCompleted => renderFishingStageHTML({
+        phase: 'finish_block',
+        maxTrials: 52,
+        totalTrialsCompleted,
+        blocksCompleted: 5,
+        buttonLabel: totalTrialsCompleted === 52 ? 'Finish' : 'Next fishing spot'
+    });
+    assert.ok(finish(51).includes('Moving to a new fishing spot'));
+    const last = finish(52);
+    assert.ok(last.includes('Well done, you filled a net!'));
+    assert.ok(!last.includes('Moving to a new fishing spot'));
+});
+
 test('computeMaxPossibleNets and 100-trial simulation on schedule_03', () => {
     const sequences = loadScheduleScripts();
     const s3 = sequences.schedule_03;
@@ -338,6 +353,8 @@ test('computeSpatialSummary and parseFishingNetResumption behave as specified', 
 });
 
 test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial schedule_03, spatial_task_interval, and resumption', async (t) => {
+    // Keep all simulations offline, including Prolific's kick-out submission.
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
     const root = process.cwd();
     module.registerHooks({
         resolve(specifier, context, nextResolve) {
@@ -558,6 +575,14 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(next.prior_bucket_contents, 0);
         assert.equal(computeRelativeFishingNetBonus().earned, 5);
 
+        // Reloading between the last catch and the summary must not announce catch 53 of 52.
+        globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_5_finish_total_52_nets_5';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        await globalThis.jsPsych.simulate(await createTaskTimeline('fishing_net', { n_trials: 52 }), 'data-only');
+        const lastCatch = globalThis.jsPsych.data.get();
+        assert.deepEqual(lastCatch.select('trialphase').values, ['fishing_net_init', 'fishing_net_complete']);
+        assert.match(lastCatch.last(1).values()[0].stimulus, /5 nets<\/strong> across 52 catches/);
+
         // 5. Multi-session: same deterministic 1-of-4 schedule across Session 1 & Session 2, distinct creature sets,
         // and programmatic participant_id override without mutating window.participantID
         globalThis.location.search = '?participant_id=debug_sim';
@@ -623,6 +648,10 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         await globalThis.jsPsych.simulate(tResume, 'data-only');
         const stateMsgs = posted.filter((m) => 'state' in m).map((m) => m.state);
         assert.ok(!stateMsgs.includes('fishing_net_task_resume'), 'resume screen must not overwrite checkpoint');
+        const checkpoint = stateMsgs.map(state => parseFishingNetResumption(state)).find(state => state && !state.blockFinished);
+        assert.ok(checkpoint, 'expected a mid-net checkpoint');
+        const saved = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net', total_trial_number: checkpoint.totalTrials }).values()[0];
+        assert.equal(checkpoint.bucketContents, saved.bucket_contents);
         const checkpointIdxs = [];
         posted.forEach((m, idx) => { if ('state' in m && m.state.startsWith('fishing_net_block_')) checkpointIdxs.push(idx); });
         assert.ok(checkpointIdxs.length >= 1, 'should emit at least one block/trial checkpoint');
@@ -662,8 +691,6 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         globalThis.session_state = {};
 
         // 9. Prolific quiz failure limit enforcement (#2) even when window.max_instruction_fails is undefined
-        // The Prolific kick-out submits results even on localhost. Keep the simulation offline.
-        t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
         globalThis.location.hostname = 'localhost';
         globalThis.location.search = '?participant_id=debug_sim';
         globalThis.context = 'prolific';
@@ -677,7 +704,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         });
         const forceQuizFail = (nodes) => {
             for (const n of nodes) {
-                if (n?.data?.trialphase === 'fishing_net_quiz_question') {
+                if (n?.data?.quiz_question === 'q2_switch_forfeit') {
                     n.simulation_options = { data: { response: (n.data.correct_index + 1) % 3 } };
                 }
                 if (Array.isArray(n?.timeline)) forceQuizFail(n.timeline);
@@ -689,6 +716,12 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         const kickOutRows = globalThis.jsPsych.data.get().filter({ trialphase: 'kick-out' }).values();
         const mainAfterKick = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
         assert.equal(kickQuizRows.length, 12); // 3 failed attempts x 4 questions
+        const reviews = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_quiz_review' }).values();
+        assert.equal(reviews.length, 2);
+        for (const review of reviews) {
+            assert.match(review.stimulus, /Question 2/);
+            assert.doesNotMatch(review.stimulus, /Question [134]/);
+        }
         assert.ok(kickOutRows.length >= 1, 'kick-out trial must run on Prolific after max_instruction_fails');
         assert.equal(mainAfterKick.length, 0, 'main task must not start after quiz kick-out');
 
