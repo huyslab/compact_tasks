@@ -192,6 +192,13 @@ test('schedule maximum counts exact fills with and without response deadlines', 
     }
 });
 
+test('the schedule maximum is zero when no net can be filled', () => {
+    const blocks = loadScheduleScripts().schedule_03;
+    assert.equal(computeMaxPossibleNets(blocks, 0), 0);
+    assert.equal(computeMaxPossibleNets(blocks, 1), 0);
+    assert.equal(computeMaxPossibleNets([], 100), 0);
+});
+
 test('a full net announces another fishing spot only if catches remain', () => {
     const finish = totalTrialsCompleted => renderFishingStageHTML({
         phase: 'finish_block',

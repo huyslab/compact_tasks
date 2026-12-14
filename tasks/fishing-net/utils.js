@@ -334,7 +334,7 @@ export function computeSpatialSummary(spatialProbes, priorBucketItem) {
  */
 export function computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout = true) {
     if (!Array.isArray(scheduleBlocks) || scheduleBlocks.length === 0 || nTrials <= 0) {
-        return Math.max(1, Math.round((nTrials || 100) / 6.5));
+        return 0;
     }
 
     let trialsUsed = 0;
@@ -390,7 +390,7 @@ export function computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout = t
         netsDone += 1;
     }
 
-    return Math.max(1, netsDone);
+    return netsDone;
 }
 
 /**
