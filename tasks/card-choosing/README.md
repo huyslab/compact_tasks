@@ -27,10 +27,7 @@ The card-choosing task is a behavioral paradigm that implements both Pavlovian-I
   - Handles both PILT and WM test variants
   - Includes pavlovian test integration for PILT
   - Returns array of jsPsych trial objects for testing
-  
-- **`computeRelativeCardChoosingBonus()`**: Calculates performance-based bonus payments
-  - Computes earned vs. theoretical min/max possible scores
-  - Returns object with `{earned, min, max}` values
+
 
 #### `utils.js`
 **Purpose**: Utility functions for task construction, trial building, and asset management.
@@ -118,4 +115,3 @@ The task records detailed trial-by-trial data including:
 - Response times and feedback received
 - Block and trial numbers for analysis
 - Pavlovian stimulus exposure tracking
-- Performance metrics for bonus calculations

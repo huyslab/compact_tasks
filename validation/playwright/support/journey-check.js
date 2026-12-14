@@ -285,6 +285,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
 
   const expectPageToFit = async () => {
     const card = page.locator('.fn-instructions-host, .fn-quiz-question');
+    await expect(card).not.toContainText(/bonus/i);
     const overflow = await card.evaluate(el => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth));
     expect(overflow, 'the example, prompt and controls should fit together').toBeLessThanOrEqual(1);
   };
@@ -354,6 +355,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
     if ((await page.locator('.fn-quiz-choice').count()) > 0) break;
 
     if ((await page.locator('#fn-start-block-btn').count()) > 0) {
+      await expect(page.locator('.fn-prompt-sub')).toContainText('Your score resets after practice.');
       await tapOrClick(page.locator('#fn-start-block-btn'), hasTouch);
     } else if ((await page.locator('#fn-go-btn').count()) > 0) {
       await tapOrClick(page.locator('#fn-go-btn'), hasTouch);

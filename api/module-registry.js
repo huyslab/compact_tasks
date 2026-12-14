@@ -32,11 +32,8 @@ export const ModuleRegistry = {
             { type: "task", name: "acceptability_judgment", config: { task_name: "wm", game_description: "one-card game you just completed" } },
             { type: "task", name: "open_text" },
             { type: "task", name: "delay_discounting" },
-            { type: "bonus" },
             { type: "instructions", config: { text: "end_message" } },
-        ],
-        max_bonus: 5.0,
-        min_prop_bonus: 0.6
+        ]
     },
     // CoMPACT's practice session (ethics amendment 1): about fifteen minutes, run as one task
     // from the website before someone decides whether to take part. Based on RELMED trial 1's
@@ -80,12 +77,8 @@ export const ModuleRegistry = {
             { type: "task", name: "acceptability_judgment", config: { task_name: "PIT", game_description: "piggy-bank game in cloudy space" } },
             { type: "task", name: "vigour_test" },
             { type: "task", name: "post_PILT_test" },
-            { type: "bonus" },
             { type: "instructions", config: { text: "end_message" } }
-        ],
-        // Placeholder, as full_battery: the study has not set this module's bonus
-        max_bonus: 5.0,
-        min_prop_bonus: 0.6
+        ]
     },
     // CoMPACT study session, second module: the Robot Factory go/no-go.
     gng: {
@@ -99,11 +92,7 @@ export const ModuleRegistry = {
             { type: "instructions", config: { text: "start_message" } },
             { type: "task", name: "robot_gng" },
             { type: "task", name: "acceptability_judgment", config: { task_name: "robot_gng", game_description: "robot factory game" } },
-            { type: "bonus" },
             { type: "instructions", config: { text: "end_message" } }
-        ],
-        // Placeholder: the study has not set this module's bonus
-        max_bonus: 1.0,
-        min_prop_bonus: 0.0
+        ]
     }
 };

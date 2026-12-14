@@ -7,7 +7,7 @@ import {
   PREDICT_SEQUENCE_SCREENING 
 } from "./configuration.js"
 
-import { createPreloadTrial, kickOut, fullscreen_prompt, noChoiceWarning, updateState, saveDataREDCap, canBeWarned, updateBonusState } from "@utils/index.js"
+import { createPreloadTrial, kickOut, fullscreen_prompt, noChoiceWarning, updateState, saveDataREDCap, canBeWarned } from "@utils/index.js"
 
 /**
  * Creates preload trial for control task assets
@@ -331,8 +331,6 @@ export function createCoreControlTimeline(settings) {
 
         updateState(`control_trial_${jsPsych.evaluateTimelineVariable('trial')}`, false);
 
-        updateBonusState(settings);
-
         if (n_trials % 24 === 0) {
           saveDataREDCap(3);
         }
@@ -502,22 +500,4 @@ export function createCoreControlTimeline(settings) {
   }
 
   return controlTimeline;
-}
-
-/**
- * Computes participant's bonus payment based on reward trial performance
- * @returns {Object} Object with earned, minimum, and maximum possible coins
- */
-export const computeRelativeControlBonus = () => {
-  // Calculate total coins earned in reward trials
-  const earned_sum = jsPsych.data.get().filter({ trialphase: 'control_reward' }).select('reward').sum();
-  const min_sum = 0; // Minimum possible (no rewards earned)
-  // Maximum possible based on reward amounts available in trials
-  const max_sum = jsPsych.data.get().filter({trialphase: 'control_reward'}).select('timeline_variables').values.reduce((sum, value) => sum + value.reward_number, 0);
-  
-  return {
-      earned: earned_sum,
-      min: min_sum,
-      max: max_sum
-  }
 }

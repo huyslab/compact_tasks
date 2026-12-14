@@ -188,7 +188,7 @@ export function getOrderedOptions(trialRow, stimulusSet = 'set_1') {
     }));
 }
 
-// Use the same completion rule for actual catches and the bonus maximum.
+// Use the same completion rule for actual catches and the schedule maximum.
 function isNetFull(contents, goalSize) {
     return contents >= goalSize;
 }
@@ -322,7 +322,7 @@ export function computeSpatialSummary(spatialProbes, priorBucketItem) {
 
 /**
  * Exact dynamic-programming upper bound on the number of sequential nets achievable
- * in `nTrials` on a given schedule (for bonus normalization).
+ * in `nTrials` on a given schedule.
  *
  * When `allowTimeout` is true (default when response deadlines are enforced), a missed
  * decision advances the schedule while preserving the active creature and net contents.
@@ -714,7 +714,7 @@ export function renderFishingStageHTML(viewState) {
         arenaContent = `
             <div class="fn-center-prompt">
                 <p class="fn-prompt-title">${isPractice ? 'Practice fishing spot' : 'New fishing spot'}</p>
-                <p class="fn-prompt-sub">${isPractice ? 'The bar below shows the size of your net. Practice won’t count towards your bonus.' : 'The target size of your new net is shown below.'}</p>
+                <p class="fn-prompt-sub">${isPractice ? 'The bar below shows the size of your net. Your score resets after practice.' : 'The target size of your new net is shown below.'}</p>
                 ${isPreview ? '' : `<button type="button" class="fn-btn fn-btn-primary" id="fn-start-block-btn">${btnText}</button>`}
             </div>
         `;

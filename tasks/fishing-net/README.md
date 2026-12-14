@@ -27,7 +27,7 @@ The [BU developmental study poster](https://bucoldlab.org/static/img/news/ipek_f
 2. **Spatial attention subtask (`include_spatial: true`, default every trial via `spatial_task_interval: 0`)**:
    - **Go screen**: `"Ready to find the creatures?"` + **Go** button (self-paced).
    - **Flash**: `200 ms` blank oval ocean, then `500 ms` simultaneous flash of all 3 creatures at schedule coordinates `[creature_x, creature_y]`.
-   - **Recall** uses three probes in random order. Participants click or tap where the creature shown at the top left flashed. Each probe has its own deadline when enabled. Missing a probe still allows the fishing choice. Recall accuracy affects neither offers nor bonus.
+   - **Recall** uses three probes in random order. Participants click or tap where the creature shown at the top left flashed. Each probe has its own deadline when enabled. Missing a probe still allows the fishing choice. Recall accuracy affects neither the offers nor the game score.
 3. **Fishing choice (`subphase: 'decision'`)**:
    - Three creatures ordered vertically by `fish_choice_height`, `oct_choice_height`, `crab_choice_height` alongside flat bars (`SCALE_MAX_UNITS = 84` across `100cqw`, green positive / crimson negative) over the murky, bubbled water background.
    - **Persist** (choose current creature): adds or subtracts `chosen_offer` (floored at `0`).
@@ -37,18 +37,19 @@ The [BU developmental study poster](https://bucoldlab.org/static/img/news/ipek_f
 5. **Inter-trial prompt (`subphase: 'click_again'`) & Block completion (`phase: 'finish_block'`)**:
    - Clear ocean scenery returns for `start_block`, `go`, `flash`, `click_again`, and `finish_block`.
    - If the net is not yet full and catches remain, shows `"Click to fish again"` (`"Tap to fish again"` on touch) before advancing to the next trial's `"Ready to find the creatures?"` screen.
-   - A full net earns `+1` money bag in `finish_block` before the next block starts.
+   - A full net earns `+1` money bag in `finish_block`, including on the last catch. A new net starts if catches remain.
 
 ### Scoring & Resumption
 
-- **Bonus**: `computeRelativeFishingNetBonus()` returns `{ earned, min: 0, max }` scoped to the active/specified timeline instance, where `earned` counts completed nets (including any pre-resumption nets) and `max` is the exact DP upper bound (`computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout)`)—`17` on `schedule_03` (`100` catches) with `enforce_response_deadline: true` and `16` when self-paced (`false`).
-- **Mid-session resumption**: Trial data is saved to REDCap before advancing the host checkpoint (`checkpoint_interval: 5` plus net completions and task finish), so resumption never skips unsaved trials and preserves prior completed nets once in cumulative bonus reporting.
+- Each full net adds one bag to the game score. Practice scores reset before the main task. Study pay is fixed per session.
+- For schedule checks, `computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout)` uses dynamic programming to find the maximum number of nets. For 100 catches on `schedule_03`, the maximum is 17 when choices can time out and 16 when self-paced.
+- By default, the task requests a save every five catches, at each full net, on the last catch and at task completion. In the CoMPACT website flow, the task posts the data to the host before it sends the checkpoint. The host handles persistence. A resumed game restores the net count and the full precision of any partial net. Reloading after the last catch leads to the summary.
 
 ## File Structure
 
 - `index.js`: Entry point re-exporting `timeline.js` and `utils.js`.
-- `timeline.js` builds the jsPsych timeline (`createFishingNetTimeline`), computes normalized bonus scores (`computeRelativeFishingNetBonus`) and handles schedule loading, resumption, REDCap checkpoints and warnings.
-- `instructions.js` introduces the goal first, following Holton’s patient version. The stay/switch example uses the same `stepFishingNetChoice` rules as the game. Practice earns no bonus.
+- `timeline.js` builds the jsPsych timeline (`createFishingNetTimeline`) and handles schedule loading, resumption, REDCap checkpoints and warnings.
+- `instructions.js` introduces the goal first, following Holton’s patient version. The stay/switch example uses the same `stepFishingNetChoice` rules as the game.
 - `plugin-fishing-net.js`: Classic script defining `jsPsychFishingNet` (`type: jsPsychFishingNet`), supporting `start_block`, `trial`, `finish_block`, and `spatial_only` phases, plus `data-only` and `visual` simulation modes.
 - `utils.js`: Pure ES module (`globalThis.FishingNetCore`) with creature sets (`STIMULUS_SETS`), deterministic schedule/session resolution (`resolveFishingNetSchedule`, `resolveFishingNetStimulusSet`), choice state transitions (`stepFishingNetChoice`), spatial summary metrics (`computeSpatialSummary`), and shared SVG stage renderer (`renderFishingStageHTML`).
 - `styles.css`: Responsive container-query stage styling (`.fn-*`), oval submarine window (`.fn-sub-window`), flat sharp bars, and mobile touch targets.

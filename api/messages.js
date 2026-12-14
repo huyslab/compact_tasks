@@ -62,7 +62,6 @@ export const messages = {
         start_message: [
             `<p><b>Welcome to the CoMPACT practice session!</b></p>
             <p>Over the next fifteen minutes or so, you will try out the games used in the CoMPACT study. Nothing you do here is part of the study.</p>
-            <p>In the study itself, how well you do in the games will count towards a bonus payment. There is no bonus for this practice.</p>
             <p>You will play a few simple trial-and-error learning games. Your goal in each game is to win as many coins or points as possible.</p>
             <p>The games may feel a bit fast-paced because we're interested in your quick, intuitive decisions. Since they're designed around learning from experience, making mistakes is completely expected. Over time, you'll figure out better choices and improve your performance.</p>
             `,

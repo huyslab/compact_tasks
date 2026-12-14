@@ -69,7 +69,7 @@ function welcomePage(settings, stimulusSet, spatialEnabled) {
         title: `Catch sea creatures to fill <span class="fn-welcome-net">your net ${CREATURE_SVGS.net}</span>`,
         bodyHTML: `<p>${spatialEnabled ? 'From your submarine, spot three creatures. Choose one to catch.' : 'From your submarine, choose one of three creatures to catch.'}</p>
             <p>You have <strong>${catchCount(settings.n_trials)}</strong> to fill as many nets as you can.</p>
-            <p>Each full net earns one money bag towards your bonus.</p>`,
+            <p>Each full net adds one money bag to your score.</p>`,
         previewHTML: `<div class="fn-lineup">${creatures.map(c => CREATURE_SVGS[c.key]).join('')}</div>`
     };
 }
@@ -107,7 +107,7 @@ function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requested
             label: 'Finding the creatures',
             title: 'Mark each spot',
             bodyHTML: `<p>Look at the picture in the <strong>top left</strong>. ${touchMode ? 'Tap' : 'Click'} where that creature flashed. Do this for all three, in the order shown.</p>
-                <p>These answers don’t affect what you can catch or your bonus. Try it once now.</p>`,
+                <p>These answers don’t affect what you can catch or your score. Try it once now.</p>`,
             previewHTML: renderFishingStageHTML({ ...example, subphase: 'recall', probeCreatureId: 1 })
         }
     ]);
@@ -646,7 +646,7 @@ export function fishingNetInstructions(settings, instanceId = null) {
                         <h2 class="fn-card-title">${hasPractice(settings) ? 'Practice complete' : 'Quiz complete'}</h2>
                         <div class="fn-card-body">
                             <p>You got all four questions right. Now try to fill as many nets as you can in <strong>${catchCount(settings.n_trials)}</strong>.</p>
-                            <p>${spatialEnabled ? 'Keep marking each spot as accurately as you can. ' : ''}Only full nets count towards your bonus.</p>
+                            <p>${spatialEnabled ? 'Keep marking each spot as accurately as you can. ' : ''}Only full nets count towards your score.</p>
                             ${settings.enforce_response_deadline ? '<p>Each response has a time limit. If you miss a fishing choice, you use up one catch. Your net stays the same.</p>' : ''}
                         </div>
                     </div>

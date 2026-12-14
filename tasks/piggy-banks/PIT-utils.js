@@ -1,5 +1,5 @@
 // Import functions 
-import { saveDataREDCap, updateBonusState, updateState, showTemporaryWarning, kickOut, fullscreen_prompt } from '@utils/index.js';
+import { saveDataREDCap, updateState, showTemporaryWarning, kickOut, fullscreen_prompt } from '@utils/index.js';
 import { updatePiggyTails, shakePiggy } from './utils.js';
 
 // Define trial sequence - each trial specifies piggy properties and background stimulus
@@ -198,7 +198,6 @@ function PITTrial(settings) {
       // Save data at regular intervals and end of task
       if (PITtrialCounter % (PIT_TRIAL_LIST.length / 3) == 0 || PITtrialCounter == PIT_TRIAL_LIST.length) {
         saveDataREDCap(3);
-        updateBonusState(settings);
       }
       
       // Clean up fullscreen event listeners

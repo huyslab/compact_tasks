@@ -1,4 +1,4 @@
-import { loadSequence, loadCSS, bonusTrial } from '@utils/index.js';
+import { loadSequence, loadCSS } from '@utils/index.js';
 import { TaskRegistry, globalConfig, globalConfigOptions } from './task-registry.js';
 import { messages } from './messages.js';
 import { ModuleRegistry } from './module-registry.js';
@@ -283,13 +283,14 @@ function statePrefixesOf(module, element) {
 /**
  * Which element of a module a saved state belongs to, by the longest matching state prefix
  * (so `pilt_test_…` is the PILT test's, not PILT's). -1 for a fresh start or an unknown state.
- * The bonus screen's states (`bonus_trial`, `bonus_trial_end`, see bonusTrial) resume at the
- * bonus element: every task before it is done, and it is shown again before the end message.
+ * The states of the bonus screen modules used to end with (`bonus_trial`, `bonus_trial_end`)
+ * resume at the end message: every task before it is done.
  */
 export function moduleResumeIndex(module, lastState) {
     if (typeof lastState !== 'string' || !lastState || lastState === 'none') return -1;
     if (lastState.startsWith('bonus_trial')) {
-        return module.elements.findIndex((element) => element.type === 'bonus');
+        return module.elements.findIndex((element) =>
+            element.type === 'instructions' && element.config && element.config.text === 'end_message');
     }
     let best = -1;
     let bestLength = 0;
@@ -305,37 +306,9 @@ export function moduleResumeIndex(module, lastState) {
     return best;
 }
 
-/**
- * A task that runs again from its first trial when resumed (vigour, PIT: `restartsOnResume`)
- * would otherwise have its bonus counted twice: the partial amount it banked before the
- * interruption, plus the whole new run. Drops its banked amount from the launch session state,
- * so the new run's replaces it. Call only when the task is being resumed.
- *
- * @param {string} taskKey - TaskRegistry key
- * @param {Object} [config] - The task's config (for task_name)
- */
-export function dropRestartedTaskBonus(taskKey, config = {}) {
-    const task = getTask(taskKey);
-    if (!task.restartsOnResume) return;
-    const taskName = (config && config.task_name) ||
-        (task.defaultConfig && task.defaultConfig.task_name) || taskKey;
-    if (window.session_state && window.session_state[taskName]) {
-        console.log(`${taskName} restarts on resume; replacing its banked bonus with this run's.`);
-        const { [taskName]: _dropped, ...rest } = window.session_state;
-        window.session_state = rest;
-    }
-}
-
 export async function createModuleTimeline(moduleName, config) {
     // Get module
     const module = getModule(moduleName);
-
-    // Pre-fetch task objects and attach to task elements
-    module.elements.forEach(element => {
-        if (element.type === "task") {
-            element.__task = getTask(element.name);
-        }
-    });
 
     // Resuming an interrupted module: the elements before the task the saved state belongs to
     // were completed, so they are skipped; that task resumes by its own rule (Robot Factory,
@@ -344,15 +317,6 @@ export async function createModuleTimeline(moduleName, config) {
     if (resumeIndex >= 0) {
         console.log(`Resuming module ${moduleName} at ${module.elements[resumeIndex].name} (state ${window.last_state}).`);
     }
-    // A task that runs again from its first trial when resumed (vigour, PIT) would otherwise
-    // have its bonus counted twice: the partial amount it banked, plus the whole new run. Its
-    // banked amount is dropped, so the new run's replaces it; tasks completed before the
-    // interruption keep theirs.
-    if (resumeIndex >= 0 && module.elements[resumeIndex].type === 'task') {
-        const element = module.elements[resumeIndex];
-        dropRestartedTaskBonus(element.name, element.config);
-    }
-
     const elements = module.elements.filter((element, index) => index >= resumeIndex);
     if (resumeIndex >= 0 && messages[moduleName]?.resume_message) {
         elements.unshift({ type: "instructions", config: { text: "resume_message" } });
@@ -365,10 +329,6 @@ export async function createModuleTimeline(moduleName, config) {
         }
         if (element.type === "instructions") {
             return getMessage(moduleName, element.config.text, { ...module.moduleConfig, ...element.config, ...config });
-        }
-        if (element.type === "bonus") {
-            // Not the last screen: the module's end message after it sends endTask
-            return bonusTrial(module, { endsExperiment: false });
         }
         return null;
     });

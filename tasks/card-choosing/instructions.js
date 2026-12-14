@@ -49,8 +49,7 @@ function preparePILTInstructions(settings) {
             let pages = [
             `<p><b>THE CARD CHOOSING GAME</b></p>
                 <p>In this game you will flip cards to collect the coins behind them.</p>
-                <p>Some cards are luckier than others. Your goal is to collect as much game money as possible${settings.session === "practice" ? "" : " and avoid losing it"}.</p>
-                ${settings.session !== "practice" ? "<p>At the end of this session, you will be paid a bonus based on the sum of coins you collected.</p>" : ""}`,
+                <p>Some cards are luckier than others. Your goal is to collect as much game money as possible${settings.session === "practice" ? "" : " and avoid losing it"}.</p>`,
             `<p>On each turn of this game, you will see two cards.
                 You have ${window.context === "relmed" ? "four" : "three"} seconds to flip one of the two cards.</p>
                 <p>This will reveal the coin you collect: either 1 pound, 50 pence, or 1 penny.</p>

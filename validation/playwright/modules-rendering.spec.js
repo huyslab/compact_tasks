@@ -98,25 +98,23 @@ for (const [module, session] of [['practice', 'practice'], ['pilt_to_test', 'Ses
   });
 }
 
-// Runs a module to the end in simulation (auto-play) and reports what it did: the bonus the
-// bonus screen showed, the trial phases that ran, and how often it ended the task. Ending is
+// Runs a module to the end in simulation (auto-play) and reports what it did: the trial phases
+// that ran, whether any trial recorded a bonus, and how often it ended the task. Ending is
 // counted from endExperiment's log line: on 127.0.0.1 saveDataREDCap skips posting to the
 // parent (development mode), so the endTask message itself is not observable here.
-const simulateModule = async (page, module, { state = '', sessionState = null } = {}) => {
+const simulateModule = async (page, module, { state = '' } = {}) => {
   const logs = [];
   const errors = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  const extra = '&simulate=1' +
-    (state ? `&module_state=${encodeURIComponent(state)}` : '') +
-    (sessionState ? `&session_state=${encodeURIComponent(JSON.stringify(sessionState))}` : '');
+  const extra = '&simulate=1' + (state ? `&module_state=${encodeURIComponent(state)}` : '');
   await page.goto(launch(module, 'Session 1', extra));
   await expect(page.getByText('Thank you for participating!')).toBeVisible({ timeout: 240000 });
   const run = await page.evaluate(() => {
     const data = jsPsych.data.get().values();
     return {
-      bonus: data.find((d) => d.trialphase === 'bonus_trial')?.bonus,
       phases: data.map((d) => d.trialphase).filter(Boolean),
+      recordsBonus: data.some((d) => 'bonus' in d),
     };
   });
   return {
@@ -126,125 +124,70 @@ const simulateModule = async (page, module, { state = '', sessionState = null } 
   };
 };
 
-test('a resumed Robot Factory keeps the bonus banked before the interruption, once', async ({ page }, testInfo) => {
+test('a resumed Robot Factory is not repeated, and the module still ends once', async ({ page }, testInfo) => {
   only(testInfo);
-  // Robot Factory is not repeated on resume, so this sitting adds nothing to the banked
-  // £0.90 of £-0.50..£1.50: (0.90 + 0.50) / 2.00 of the module's £1.00
-  const run = await simulateModule(page, 'gng', {
-    state: 'robot_gng_block_1_trial_40',
-    sessionState: { robot_gng: { earned: 0.9, min: -0.5, max: 1.5 } },
-  });
+  const run = await simulateModule(page, 'gng', { state: 'robot_gng_block_1_trial_40' });
   expect(run.errors).toEqual([]);
   expect(run.phases).not.toContain('robot_gng');
-  expect(run.bonus).toBe('0.70');
   expect(run.endCalls).toBe(1);
 });
 
-test('a resumed pilt_to_test keeps every earlier task\'s banked bonus, once', async ({ page }, testInfo) => {
+test('a resumed pilt_to_test skips the finished tasks and ends once', async ({ page }, testInfo) => {
   only(testInfo);
   testInfo.setTimeout(300000);
-  // Resumed at the PIT: PILT and vigour are done and banked; PIT banked part of its run before
-  // the interruption. The PIT runs again from its first trial, so its partial banked amount is
-  // replaced by this run's; PILT's and vigour's are kept, each counted once.
-  const banked = {
-    pilt: { earned: 30, min: 10, max: 50 },
-    vigour: { earned: 2, min: 1, max: 3 },
-    PIT: { earned: 0.4, min: 0.1, max: 0.6 },
-  };
-  const run = await simulateModule(page, 'pilt_to_test', { state: 'pit_task_start', sessionState: banked });
+  // Resumed at the PIT: PILT and vigour are done; the PIT runs again from its first trial
+  const run = await simulateModule(page, 'pilt_to_test', { state: 'pit_task_start' });
   expect(run.errors).toEqual([]);
   expect(run.phases).not.toContain('vigour_trial');
   expect(run.phases).toContain('pit_trial');
-  const expected = await page.evaluate(async (banked) => {
-    const { getTask } = await import('/api/utils.js');
-    const sum = { earned: 0, min: 0, max: 0 };
-    for (const [taskName, entry] of [['pilt', 'PILT'], ['vigour', 'vigour'], ['PIT', 'PIT']]) {
-      const current = getTask(entry).computeBonus();
-      // The restarted PIT counts this run only
-      const kept = taskName === 'PIT' ? { earned: 0, min: 0, max: 0 } : banked[taskName];
-      for (const k of Object.keys(sum)) sum[k] += kept[k] + current[k];
-    }
-    const prop = Math.max(0, Math.min(1, (sum.earned - sum.min) / (sum.max - sum.min)));
-    return (prop * (5 - 3) + 3).toFixed(2);
-  }, banked);
-  expect(run.bonus).toBe(expected);
+  expect(run.phases).not.toContain('bonus_trial');
+  expect(run.recordsBonus).toBe(false);
   expect(run.endCalls).toBe(1);
 });
 
-test('reloading at the bonus screen resumes there, with the banked bonus', async ({ page }, testInfo) => {
+test('a sitting saved at the old bonus screen resumes at the end message', async ({ page }, testInfo) => {
   only(testInfo);
-  // All of pilt_to_test's tasks are banked: (33 - 11.5) / (55.5 - 11.5) of £2.00 above £3.00
-  const run = await simulateModule(page, 'pilt_to_test', {
-    state: 'bonus_trial',
-    sessionState: {
-      pilt: { earned: 30, min: 10, max: 50 },
-      vigour: { earned: 2, min: 1, max: 3 },
-      PIT: { earned: 1, min: 0.5, max: 2.5 },
-    },
-  });
+  // Modules used to end with a bonus screen; a state saved there means every task was done
+  const run = await simulateModule(page, 'pilt_to_test', { state: 'bonus_trial' });
   expect(run.errors).toEqual([]);
-  expect(run.phases.filter((p) => p !== 'instruction')).toEqual(['bonus_trial']);
-  expect(run.bonus).toBe('3.98');
+  expect(run.phases.filter((p) => p !== 'instruction')).toEqual([]);
   expect(run.endCalls).toBe(1);
 });
 
-test('a full gng run ends the task once, after its last screen', async ({ page }, testInfo) => {
+test('a full gng run shows no bonus and ends the task once, after its last screen', async ({ page }, testInfo) => {
   only(testInfo);
   testInfo.setTimeout(300000);
+  const logs = [];
+  page.on('console', (m) => logs.push(m.text()));
   const run = await simulateModule(page, 'gng');
   expect(run.errors).toEqual([]);
   expect(run.phases).toContain('robot_gng');
-  expect(run.phases.indexOf('bonus_trial')).toBeGreaterThan(run.phases.lastIndexOf('robot_gng'));
+  expect(run.phases).not.toContain('bonus_trial');
+  expect(run.recordsBonus).toBe(false);
+  // No bonus state is sent to the website any more
+  expect(logs.some((l) => l.startsWith('To-be-updated bonus'))).toBe(false);
   expect(run.endCalls).toBe(1);
 });
 
-test('each bonus save carries the whole sitting, so a reload at the bonus screen pays the same', async ({ page, browser }, testInfo) => {
-  only(testInfo);
-  testInfo.setTimeout(420000);
-  // A fresh pilt_to_test: every save posts all the tasks seen so far, not just its own, and
-  // the bonus screen banks every task first. Its last saved state, launched again at
-  // bonus_trial with nothing left to run, must give the same bonus.
-  const saves = [];
-  page.on('console', (m) => {
-    const t = m.text();
-    if (t.startsWith('To-be-updated bonus: ')) saves.push(JSON.parse(t.slice('To-be-updated bonus: '.length)));
-  });
-  const first = await simulateModule(page, 'pilt_to_test');
-  expect(first.errors).toEqual([]);
-  const last = saves[saves.length - 1];
-  expect(Object.keys(last)).toEqual(expect.arrayContaining(['pilt', 'vigour', 'PIT']));
-  // A save made during the PIT already carries PILT and vigour
-  const duringPit = saves.find((s) => s.PIT && !s.pilt_test);
-  expect(Object.keys(duringPit)).toEqual(expect.arrayContaining(['pilt', 'vigour']));
-
-  const reload = await browser.newPage();
-  const again = await simulateModule(reload, 'pilt_to_test', { state: 'bonus_trial', sessionState: last });
-  expect(again.errors).toEqual([]);
-  expect(again.phases).not.toContain('pit_trial');
-  expect(again.bonus).toBe(first.bonus);
-  await reload.close();
-});
-
-test('a single vigour task resumed after an interruption replaces its banked partial bonus', async ({ page }, testInfo) => {
+test('a single task ends with its own end screen and ends the task once', async ({ page }, testInfo) => {
   only(testInfo);
   testInfo.setTimeout(300000);
+  const logs = [];
   const errors = [];
+  page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  // Vigour runs again from its first trial, so the banked partial attempt must not be added
-  const banked = { vigour: { earned: 5, min: 1, max: 6 } };
-  await page.goto('/experiment.html?participant_id=module-check&context=relmed&task=vigour&session=Session%201&simulate=1' +
-    `&module_state=vigour_task_start&session_state=${encodeURIComponent(JSON.stringify(banked))}`);
+  await page.goto('/experiment.html?participant_id=module-check&context=relmed&task=vigour&session=Session%201&simulate=1');
   await expect(page.getByText('Thank you for participating!')).toBeVisible({ timeout: 280000 });
-  const r = await page.evaluate(async () => {
-    const { getTask } = await import('/api/utils.js');
-    const current = getTask('vigour').computeBonus();
-    const prop = Math.max(0, Math.min(1, (current.earned - current.min) / (current.max - current.min)));
+  const r = await page.evaluate(() => {
+    const data = jsPsych.data.get().values();
     return {
-      bonus: jsPsych.data.get().values().find((d) => d.trialphase === 'bonus_trial')?.bonus,
-      expected: (Number.isNaN(prop) ? 0 : prop * 1.0).toFixed(2),
+      phases: data.map((d) => d.trialphase).filter(Boolean),
+      recordsBonus: data.some((d) => 'bonus' in d),
     };
   });
   expect(errors).toEqual([]);
-  expect(r.bonus).toBe(r.expected);
+  expect(r.phases[r.phases.length - 1]).toBe('task_end');
+  expect(r.phases).not.toContain('bonus_trial');
+  expect(r.recordsBonus).toBe(false);
+  expect(logs.filter((l) => l.includes('Experiment finished. Sending final data')).length).toBe(1);
 });
-

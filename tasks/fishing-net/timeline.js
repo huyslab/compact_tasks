@@ -1,18 +1,17 @@
 /**
- * Fishing Net Task — Timeline Builder & Bonus Computation
+ * Fishing Net Task — Timeline Builder
  *
  * Implements Eleanor Holton's Fishing Net task for jsPsych 8 / CoMPACT:
  * - Default 100 trials on schedule_03 (configurable via n_trials & sequence)
  * - Configurable spatial attention interval (0 = every trial, k = every k+1 trials, null/-1 = off)
  * - Enforces CoMPACT soft response deadline warnings by default (configurable via enforce_response_deadline)
- * - Mid-session resumption, checkpoint-after-save REDCap persistence, and per-instance normalized bonus scoring
+ * - Mid-session resumption and REDCap checkpoints
  */
 
 import { fishingNetInstructions } from './instructions.js';
 import {
     FISHING_NET_DEFAULTS,
     bindScheduleRow,
-    computeMaxPossibleNets,
     parseFishingNetResumption,
     resolveFishingNetSchedule,
     resolveFishingNetStimulusSet,
@@ -25,75 +24,16 @@ import {
     kickOut,
     loadSequence,
     saveDataREDCap,
-    updateBonusState,
     updateState
 } from '@utils/index.js';
 
 let nextInstanceCounter = 0;
-const instanceRegistry = new Map();
-
-function computeInstanceBonus(instanceConfig) {
-    if (!instanceConfig) {
-        return { earned: 0, min: 0, max: 0 };
-    }
-    const trials = jsPsych.data.get().filter({
-        trial_type: 'fishing-net',
-        phase: 'trial',
-        is_practice: false,
-        fn_instance_id: instanceConfig.instanceId
-    });
-    const earned = instanceConfig.resumedNetsOffset + trials.values().filter((t) => t.net_completed === true).length;
-    const max = computeMaxPossibleNets(
-        instanceConfig.scheduleBlocks,
-        instanceConfig.nTrials,
-        instanceConfig.enforceDeadline
-    );
-
-    return {
-        earned,
-        min: 0,
-        max
-    };
-}
-
-function resolveBonusTargetInstance(target) {
-    if (target && instanceRegistry.has(target)) {
-        return instanceRegistry.get(target);
-    }
-
-    const rows = (typeof jsPsych !== 'undefined' && jsPsych?.data) ? jsPsych.data.get().values() : [];
-    for (let i = rows.length - 1; i >= 0; i--) {
-        const inst = instanceRegistry.get(rows[i]?.fn_instance_id);
-        if (inst && (!target || inst.taskName === target)) {
-            return inst;
-        }
-    }
-
-    if (!target) {
-        return null;
-    }
-
-    const candidates = Array.from(instanceRegistry.values());
-    return candidates.filter((inst) => inst.taskName === target).pop() || null;
-}
-
-/**
- * Compute bonus performance for a Fishing Net timeline instance.
- * Earned = number of completed nets (including pre-resumption nets); min = 0;
- * max = exact schedule upper bound for n_trials and deadline setting.
- *
- * @param {string} [target] - Optional fn_instance_id or task_name; defaults to active/latest instance
- * @returns {{ earned: number, min: number, max: number }}
- */
-export function computeRelativeFishingNetBonus(target) {
-    return computeInstanceBonus(resolveBonusTargetInstance(target));
-}
 
 /**
  * Create the complete jsPsych timeline for the Fishing Net task.
  *
  * @param {Object} [rawSettings={}] - Merged configuration from TaskRegistry + runtime overrides
- * @returns {Array} jsPsych timeline array (with `.computeBonus()` helper attached)
+ * @returns {Array} jsPsych timeline array
  */
 export async function createFishingNetTimeline(rawSettings = {}) {
     const settings = {
@@ -132,39 +72,13 @@ export async function createFishingNetTimeline(rawSettings = {}) {
     const rawLastState = settings.__task?.resumptionRules?.enabled !== false ? getResumptionState() : null;
     if (rawLastState === `${settings.task_name}_finish`) {
         console.log(`${settings.task_name} already finished (${rawLastState}); skipping repeat.`);
-        const doneTimeline = [];
-        doneTimeline.computeBonus = () => ({ earned: 0, min: 0, max: 0 });
-        return doneTimeline;
+        return [];
     }
     const parsedResume = rawLastState
         ? parseFishingNetResumption(rawLastState, settings.task_name)
         : null;
-    if (parsedResume && window.session_state && window.session_state[settings.task_name]) {
-        // Fishing Net reconstructs full cumulative earned/max (pre-resumption + this sitting),
-        // so clear any partial banked entry before updateBonusState/computeTotalBonus sums them.
-        const { [settings.task_name]: _dropped, ...rest } = window.session_state;
-        window.session_state = rest;
-    }
 
     const instanceId = `fn_${++nextInstanceCounter}`;
-    const instanceConfig = {
-        instanceId,
-        taskName: settings.task_name,
-        scheduleBlocks,
-        nTrials,
-        enforceDeadline: Boolean(settings.enforce_response_deadline),
-        resumedNetsOffset: parsedResume ? parsedResume.blocksCompleted : 0,
-        isResumed: Boolean(parsedResume)
-    };
-    instanceRegistry.set(instanceId, instanceConfig);
-    const bonusSettings = {
-        ...settings,
-        __task: {
-            ...(settings.__task || {}),
-            computeBonus: () => computeInstanceBonus(instanceConfig)
-        }
-    };
-
     const maxFails = Number(settings.max_instruction_fails ?? window.max_instruction_fails ?? 3);
     const isKickedOut = () =>
         window.context !== 'relmed' &&
@@ -229,7 +143,7 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                 jsPsych.data.addProperties({
                     [`${settings.task_name}_n_warnings`]: 0
                 });
-                // Preserve the restored checkpoint until a new catch is durably saved
+                // Preserve the restored checkpoint until the next save
             }
         });
     } else if (!parsedResume && settings.include_instructions !== false) {
@@ -361,8 +275,6 @@ export async function createFishingNetTimeline(rawSettings = {}) {
                 });
             }
 
-            updateBonusState(bonusSettings);
-
             const blockNumber = curBlock().block;
             const checkpointState = data.net_completed
                 ? `${settings.task_name}_block_${blockNumber}_finish_total_${runState.totalTrials}_nets_${runState.blocksCompleted}`
@@ -454,8 +366,6 @@ export async function createFishingNetTimeline(rawSettings = {}) {
         ],
         conditional_function: () => !isKickedOut()
     });
-
-    timeline.computeBonus = () => computeInstanceBonus(instanceConfig);
 
     return timeline;
 }

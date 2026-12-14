@@ -50,7 +50,7 @@ function getParentOrigin() {
 }
 
 // Latches once postToParent has reported a rejected parent origin, so the warning doesn't
-// repeat on every trial's state/bonus update.
+// repeat on every trial's state update.
 let warnedAboutParentOrigin = false;
 
 /**
@@ -67,7 +67,7 @@ function postToParent(message, fallback = () => {}) {
             if (parentOrigin && ALLOWED_PARENT_ORIGINS.includes(parentOrigin)) {
                 window.parent.postMessage(message, parentOrigin);
             } else {
-                // Warn once, not per call: state and bonus updates post on every trial, so a
+                // Warn once, not per call: state updates post on every trial, so a
                 // non-allowlisted host (local dev, examples/) would otherwise bury the console.
                 if (!warnedAboutParentOrigin) {
                     warnedAboutParentOrigin = true;
@@ -123,9 +123,6 @@ function updateState(state, save_data = true) {
     if (!state.includes("no_resume") && save_data){
         saveDataREDCap();
     }
-
-    // Update bonus state
-    // updateBonusState();
 
     console.log(state);
     postToParent({

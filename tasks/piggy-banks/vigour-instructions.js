@@ -165,7 +165,7 @@ const ruleInstruction = {
         </div>
     </div>
     
-    <p><span class="highlight-txt">Your bonus</span>: At the end of the game, we will pay you a proportion of the total amount of coins collected across all the piggy banks.</p>
+    <p><span class="highlight-txt">Your goal</span>: Collect as many coins as you can across all the piggy banks.</p>
     </div>
       `]
 };

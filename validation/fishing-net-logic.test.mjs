@@ -181,7 +181,7 @@ test('stepFishingNetChoice handles first trial, persist, negative floor, switch,
     assert.equal(catchOctopus(5.1).netCompleted, true);
 });
 
-test('bonus maximum counts exact fills with and without response deadlines', () => {
+test('schedule maximum counts exact fills with and without response deadlines', () => {
     const row = { fish_val: 1, octopus_val: 18, crab_val: 2 };
     const blocks = [
         { goal_size: 36, trials: [row, row] },
@@ -498,7 +498,12 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
     console.log = () => {};
     try {
         const { createTaskTimeline } = await import('../api/index.js');
-        const { computeRelativeFishingNetBonus } = await import('../tasks/fishing-net/index.js');
+        const mainRows = (name = 'fishing_net') => globalThis.jsPsych.data.get().filter({ trialphase: name }).values();
+        const checkSummary = (priorNets = 0, name = 'fishing_net') => {
+            const nets = priorNets + mainRows(name).filter(row => row.net_completed).length;
+            const [summary] = globalThis.jsPsych.data.get().filter({ trialphase: `${name}_complete` }).values();
+            assert.ok(summary.stimulus.includes(`<strong>${nets} ${nets === 1 ? 'net' : 'nets'}</strong>`));
+        };
 
         // 1. Default config: instructions + practice + quiz + 100 trials on schedule_03, spatial_task_interval = 0
         globalThis.jsPsych = globalThis.initJsPsych({
@@ -517,14 +522,15 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(practice.length, 12);
         assert.ok(practice.every(row => row.is_practice && row.include_spatial));
         assert.deepEqual(quiz1.map(row => row.correct_index), [2, 1, 2, 0]);
-        const bonus1 = computeRelativeFishingNetBonus();
         assert.equal(main1.length, 100);
         assert.ok(main1.every((t) => t.include_spatial === true));
         assert.equal(quiz1.length, 4);
         assert.ok(quiz1.every((q) => q.correct === true));
-        assert.equal(bonus1.min, 0);
-        assert.equal(bonus1.max, 17);
-        assert.ok(bonus1.earned > 0 && bonus1.earned <= 17);
+        const score = main1.filter(row => row.net_completed).length;
+        assert.ok(score > 0 && score <= 17);
+        checkSummary();
+        const [ready] = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_ready' }).values();
+        assert.doesNotMatch(ready.stimulus, /bonus/i);
 
         // 2. Interval config: spatial_task_interval = 1 (alternating true/false)
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
@@ -544,7 +550,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.ok(main3.every((t) => t.include_spatial === false));
         assert.equal(warmup3.length, 0);
 
-        // 4. Mid-block resumption (even with include_instructions: true, instructions/quiz are skipped and prior nets preserved in bonus)
+        // 4. Mid-block resumption (even with include_instructions: true, instructions/quiz are skipped and prior nets preserved in the score)
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_2_trial_3_total_14_nets_1_item_2_contents_18.5_invested_2';
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
         const t4 = await createTaskTimeline('fishing_net', { n_trials: 20, include_instructions: true });
@@ -552,7 +558,6 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         const main4 = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
         const quiz4 = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_quiz_question' }).values();
         const resume4 = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_resume' }).values();
-        const bonus4 = computeRelativeFishingNetBonus();
         assert.equal(main4.length, 6);
         assert.equal(quiz4.length, 0);
         assert.equal(resume4.length, 1);
@@ -561,7 +566,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(main4[0].prior_bucket_item, 2);
         assert.equal(main4[0].prior_bucket_contents, 18.5);
         assert.equal(main4[0].prior_trials_invested, 2);
-        assert.ok(bonus4.earned >= 1);
+        checkSummary(1);
 
         // On schedule_03, net 5 offers 18 octopuses on rows 19 and 20 against a target of 36.
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_5_trial_19_total_51_nets_4_item_2_contents_18_invested_1';
@@ -573,7 +578,7 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(fill.net_completed, true);
         assert.equal(next.block, 6);
         assert.equal(next.prior_bucket_contents, 0);
-        assert.equal(computeRelativeFishingNetBonus().earned, 5);
+        checkSummary(4);
 
         // Reloading between the last catch and the summary must not announce catch 53 of 52.
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_5_finish_total_52_nets_5';
@@ -618,30 +623,24 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(main6.length, 5);
         assert.ok(main6.every((t) => t.stimulus_set === 'set_2' && t.stimulus_set_mode === 'session'));
 
-        // 7. Instance-scoped bonus computation across two coexisting timelines (#7)
+        // 7. Each task instance keeps its own score and data (#7)
         globalThis.location.search = '?participant_id=debug_sim';
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
         const t100 = await createTaskTimeline('fishing_net', { n_trials: 100, task_name: 'fn_100', include_instructions: false });
         const t5Other = await createTaskTimeline('fishing_net', { n_trials: 5, task_name: 'fn_5', include_instructions: false });
-        assert.equal(typeof t5Other.computeBonus, 'function');
-        await globalThis.jsPsych.simulate(t100, 'data-only');
-        const scopedBonus = computeRelativeFishingNetBonus();
-        assert.equal(scopedBonus.max, 17);
-        assert.ok(scopedBonus.earned > 1, `expected > 1 earned nets on 100 trials, got ${scopedBonus.earned}`);
-        assert.equal(t100.computeBonus().max, 17);
-        assert.equal(t5Other.computeBonus().max, 1);
+        await globalThis.jsPsych.simulate([...t100, ...t5Other], 'data-only');
+        const longGame = mainRows('fn_100');
+        const shortGame = mainRows('fn_5');
+        assert.equal(longGame.length, 100);
+        assert.equal(shortGame.length, 5);
+        assert.notEqual(longGame[0].fn_instance_id, shortGame[0].fn_instance_id);
+        checkSummary(0, 'fn_100');
+        checkSummary(0, 'fn_5');
 
-        const { computeTotalBonus } = await import('../core/utils/index.js');
-        const { getTask } = await import('../api/index.js');
-
-        // 8. Resumption checkpoint ordering (#1), resume screen preservation (#3), and single-counted bonus (#4)
+        // 8. Post data before advancing checkpoints, and count pre-resume nets once (#1, #3, #4).
         const posted = [];
         globalThis.location.hostname = 'relmed.ac.uk';
         globalThis.parent = { location: { origin: 'http://localhost:3000' }, postMessage(msg) { posted.push(msg); } };
-        globalThis.session_state = {
-            pilt: { earned: 10, min: 0, max: 20 },
-            fishing_net: { earned: 3, min: 0, max: 3 }
-        };
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_3_finish_total_21_nets_3';
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
         const tResume = await createTaskTimeline('fishing_net', { n_trials: 27, checkpoint_interval: 5, include_instructions: true });
@@ -659,36 +658,14 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
             const prevDataIdx = posted.slice(0, cIdx).map((m, i) => ('data' in m ? i : -1)).filter((i) => i >= 0).pop();
             assert.ok(prevDataIdx !== undefined && prevDataIdx === cIdx - 1, 'REDCap save must immediately precede each checkpoint advance');
         }
-        const sessionStateMsgs = posted.filter((m) => 'session_state' in m).map((m) => JSON.parse(m.session_state));
-        assert.ok(sessionStateMsgs.length >= 1);
-        assert.deepEqual(sessionStateMsgs[0].fishing_net, { earned: 3, min: 0, max: 3 });
-        assert.deepEqual(sessionStateMsgs[0].pilt, { earned: 10, min: 0, max: 20 });
-        assert.equal(globalThis.session_state.fishing_net, undefined);
-        assert.deepEqual(globalThis.session_state.pilt, { earned: 10, min: 0, max: 20 });
-        assert.equal(
-            computeTotalBonus({
-                elements: [{ type: 'task', name: 'fishing_net', __task: getTask('fishing_net') }],
-                max_bonus: 1.0,
-                min_prop_bonus: 0.0
-            }),
-            1.0
-        );
+        assert.ok(!posted.some(m => 'session_state' in m || 'bonus' in m));
+        checkSummary(3);
 
-        // Reloading at fishing_net_finish skips repeating trials and keeps banked bonus intact
-        globalThis.session_state = { fishing_net: { earned: 3, min: 0, max: 3 } };
+        // Reloading a finished task skips repeat trials.
         globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_finish';
         globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
         const tFinished = await createTaskTimeline('fishing_net', { n_trials: 27, include_instructions: true });
         assert.equal(tFinished.length, 0);
-        assert.equal(
-            computeTotalBonus({
-                elements: [{ type: 'task', name: 'fishing_net', __task: getTask('fishing_net') }],
-                max_bonus: 1.0,
-                min_prop_bonus: 0.0
-            }),
-            1.0
-        );
-        globalThis.session_state = {};
 
         // 9. Prolific quiz failure limit enforcement (#2) even when window.max_instruction_fails is undefined
         globalThis.location.hostname = 'localhost';

@@ -249,7 +249,7 @@ var jsPsychReversal = (function (jspsych) {
                 // Compute optimality and presented feedback
                 if (trial_data.response == null) {
                     trial_data.response_optimal = null;
-                    // If response was missed, set feedback to minimal for bonus computation
+                    // If response was missed, record the lower of the two feedbacks
                     trial_data.chosen_feedback = Math.min(trial.feedback_right, trial.feedback_left);
                 } else {
                     trial_data.response_optimal = trial.optimal_right ? trial_data.response == "right" : trial_data.response == "left";

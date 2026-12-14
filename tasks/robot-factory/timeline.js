@@ -6,14 +6,13 @@
  *
  * The task, and the runsheets driving it, are Sam Zorowitz's; see nivlab/RobotFactory
  * (study02-jspsych branch). What is added here is this battery's plumbing: state updates for
- * resumption, periodic REDCap saves, bonus accounting and the fullscreen/kick-out guards.
+ * resumption, periodic REDCap saves and the fullscreen/kick-out guards.
  */
 
 import {
     kickOut,
     fullscreen_prompt,
     updateState,
-    updateBonusState,
     saveDataREDCap
 } from "@utils/index.js";
 
@@ -100,8 +99,6 @@ function createBlockTimeline(block, settings) {
                     // block rather than repeating all 120 trials
                     updateState(`${settings.task_name}_block_${block_number}_trial_${trial_number}`, false);
 
-                    updateBonusState(settings);
-
                     const n_trials = jsPsych.data.get().filter({ trialphase: settings.task_name }).count();
                     if (n_trials % settings.save_every_n_trials === 0) {
                         saveDataREDCap(3);
@@ -117,10 +114,9 @@ function createBlockTimeline(block, settings) {
  * Creates the complete timeline for the Robot Factory go/no-go task.
  *
  * @param {Object} settings - Task configuration settings
- * @param {string} settings.task_name - Name used for state updates, data fields and the bonus
+ * @param {string} settings.task_name - Name used for state updates and data fields
  * @param {number} settings.n_blocks - How many runsheets from the loaded sequence to use
  * @param {boolean} settings.include_instructions - Whether to run instructions and practice
- * @param {number} settings.points_to_pounds - Conversion rate used for the bonus
  * @returns {Array} jsPsych timeline
  */
 function createRobotGNGTimeline(settings) {
@@ -168,6 +164,4 @@ function createRobotGNGTimeline(settings) {
     return procedure;
 }
 
-// computeRelativeRobotGNGBonus is deliberately not re-exported here: index.js star-exports both
-// this module and utils.js, and a name exported by both would become ambiguous and drop out.
 export { createRobotGNGTimeline };
