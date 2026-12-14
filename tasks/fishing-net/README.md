@@ -2,9 +2,24 @@
 
 ## Overview
 
-Port of Eleanor Holton et al.'s (*Nature Human Behaviour*, 2024) incremental goal-pursuit ("fishing net") and interleaved spatial working-memory/attention task for jsPsych 8 and the CoMPACT task battery.
+CoMPACT adapts the 100-trial post-scan fishing task from [Holton et al. (2024)](https://www.nature.com/articles/s41562-024-01844-5#Sec19) for jsPsych 8.
 
-Participants captain a submarine trying to fill as many fishing nets as possible within a fixed number of catches (`n_trials: 100` by default). Each block corresponds to one net with a hidden-until-seen target bar size (`goal_size`). Filling `bucket_contents > goal_size` completes the net and earns `+1` money bag toward the bonus payment.
+Participants try to fill as many fishing nets as possible within a fixed number of catches (`n_trials: 100` by default). Each block starts with a new net. Reaching or exceeding its target (`bucket_contents >= goal_size`) earns one money bag. Exact fills count, consistent with the [published model](https://osf.io/download/udajb/) and the supplied Python task. The supplied PsychoJS code used a strict `>` comparison.
+
+### Pilot timing
+
+| Procedure | [Published spatial task, Fig. 1c](https://www.nature.com/articles/s41562-024-01844-5#Fig1) and [Extended Data Fig. 1e](https://www.nature.com/articles/s41562-024-01844-5#Fig6) | Holton’s supplied PsychoPy and PsychoJS spatial code | CoMPACT pilot |
+| --- | --- | --- | --- |
+| Net feedback after a choice | 2.4 s | 2 s | 2 s in practice and the main task |
+| Location probes and fishing choices | Self-paced | Self-paced | Self-paced practice, then CoMPACT soft deadlines of 4 s or 6 s per response |
+
+The two-second feedback follows the supplied code for both staying and switching (`stickTrial_sequence` and `switchTrial_sequence`). The deadlines are a CoMPACT adaptation. Each response gets 4 s, or 6 s on trials where warnings are suppressed. If the pilot proves too fast, set `enforce_response_deadline: false` for self-paced responses without changing feedback duration.
+
+### Training and study versions
+
+CoMPACT uses the [patient study’s](https://www.nature.com/articles/s41562-024-01844-5#Sec32) 12 practice trials and adapts the four questions in the supplied patient files. The paper reports three questions and 250 main trials. CoMPACT provides a spatial warm-up, worked examples and feedback on missed rules before the 100-trial spatial task.
+
+The [BU developmental study poster](https://bucoldlab.org/static/img/news/ipek_flux_2026.jpg) describes 200 trials. Its [conference abstract](https://www.cogneurosociety.org/poster/?id=294) describes recall of three locations before each choice. [Ipek Obek’s public demo](https://iobek04.github.io/fishing-task-demo/) illustrates short prompts. The full child-facing instructions and timings remain unverified.
 
 ### Block & Trial Lifecycle
 
@@ -12,17 +27,17 @@ Participants captain a submarine trying to fill as many fishing nets as possible
 2. **Spatial attention subtask (`include_spatial: true`, default every trial via `spatial_task_interval: 0`)**:
    - **Go screen**: `"Ready to find the creatures?"` + **Go** button (self-paced).
    - **Flash**: `200 ms` blank oval ocean, then `500 ms` simultaneous flash of all 3 creatures at schedule coordinates `[creature_x, creature_y]`.
-   - **Recall**: Sequential 3-probe spatial recall (`1/3`, `2/3`, `3/3`) in randomized order with a top-left creature badge over the murky, bubbled water overlay; participant clicks/taps where each flashed. CoMPACT's soft deadline applies per probe (`4000 ms` warn / `6000 ms` extend when `enforce_response_deadline: true`).
+   - **Recall** uses three probes in random order. Participants click or tap where the creature shown at the top left flashed. Each probe has its own deadline when enabled. Missing a probe still allows the fishing choice. Recall accuracy affects neither offers nor bonus.
 3. **Fishing choice (`subphase: 'decision'`)**:
    - Three creatures ordered vertically by `fish_choice_height`, `oct_choice_height`, `crab_choice_height` alongside flat bars (`SCALE_MAX_UNITS = 84` across `100cqw`, green positive / crimson negative) over the murky, bubbled water background.
    - **Persist** (choose current creature): adds or subtracts `chosen_offer` (floored at `0`).
    - **Switch** (choose a different creature): forfeits prior net contents and restarts the net with `chosen_offer` (floored at `0`).
-   - Enforces the soft deadline when `enforce_response_deadline: true`.
-4. **Net update (`subphase: 'update_1'` → `'update_2'`, `2000 ms`)**: Displays the caught creature inside the net at `[creature_x, creature_y]` (or centered when `include_spatial: false`) over the murky, bubbled water background while animating the net delta and updated progress.
+   - Missing the choice deadline uses one catch and advances the schedule with the net unchanged.
+4. **Net update (`2000 ms`)** shows the change for `1000 ms` (`update_1`) and the resulting net for `1000 ms` (`update_2`). The caught creature appears at its flash location or in the centre when `include_spatial: false`.
 5. **Inter-trial prompt (`subphase: 'click_again'`) & Block completion (`phase: 'finish_block'`)**:
    - Clear ocean scenery returns for `start_block`, `go`, `flash`, `click_again`, and `finish_block`.
    - If the net is not yet full and catches remain, shows `"Click to fish again"` (`"Tap to fish again"` on touch) before advancing to the next trial's `"Ready to find the creatures?"` screen.
-   - If `bucket_contents > goal_size`, celebrates `+1` money bag in `finish_block` and advances to the next block.
+   - A full net earns `+1` money bag in `finish_block` before the next block starts.
 
 ### Scoring & Resumption
 
@@ -32,8 +47,8 @@ Participants captain a submarine trying to fill as many fishing nets as possible
 ## File Structure
 
 - `index.js`: Entry point re-exporting `timeline.js` and `utils.js`.
-- `timeline.js`: Builds the jsPsych timeline (`createFishingNetTimeline`) and computes normalized bonus scores (`computeRelativeFishingNetBonus`). Handles schedule loading, resumption, REDCap saves (every 25 trials and on finish), and warning tracking.
-- `instructions.js`: Dynamically builds HTML/CSS/SVG instruction pages, 1 spatial warm-up trial, 12-trial practice across all 3 practice nets (`n_practice_trials: 12`), and a 4-question comprehension quiz with retry/review loop.
+- `timeline.js` builds the jsPsych timeline (`createFishingNetTimeline`), computes normalized bonus scores (`computeRelativeFishingNetBonus`) and handles schedule loading, resumption, REDCap checkpoints and warnings.
+- `instructions.js` introduces the goal first, following Holton’s patient version. The stay/switch example uses the same `stepFishingNetChoice` rules as the game. Practice earns no bonus.
 - `plugin-fishing-net.js`: Classic script defining `jsPsychFishingNet` (`type: jsPsychFishingNet`), supporting `start_block`, `trial`, `finish_block`, and `spatial_only` phases, plus `data-only` and `visual` simulation modes.
 - `utils.js`: Pure ES module (`globalThis.FishingNetCore`) with creature sets (`STIMULUS_SETS`), deterministic schedule/session resolution (`resolveFishingNetSchedule`, `resolveFishingNetStimulusSet`), choice state transitions (`stepFishingNetChoice`), spatial summary metrics (`computeSpatialSummary`), and shared SVG stage renderer (`renderFishingStageHTML`).
 - `styles.css`: Responsive container-query stage styling (`.fn-*`), oval submarine window (`.fn-sub-window`), flat sharp bars, and mobile touch targets.
@@ -70,11 +85,11 @@ const timeline = await createTaskTimeline('fishing_net', {
 | `stimulus_set` | `'set_1'` | Creature trio: `'set_1'` (fish, octopus, crab), `'set_2'` (seahorse, sea turtle, starfish), or `'session'` to switch across sessions (each trial records the resolved `stimulus_set` alongside `stimulus_set_mode`). |
 | `session` | `window.session` | Session label used when `stimulus_set` is `'session'` (empty / `'1'` / `'Session 1'` / `'wk0'` / `'screening'` → `set_1`; later sessions → `set_2`). |
 | `spatial_task_interval` | `0` | Spatial check cadence: `0` = every trial, `k > 0` = every `k + 1` trials (e.g. `1` = every other trial), `null` / `-1` / `false` = disabled. |
-| `enforce_response_deadline` | `true` | Enforces CoMPACT soft deadlines (`default_response_deadline` / `long_response_deadline`) on spatial recall probes and fishing choices. |
+| `enforce_response_deadline` | `true` | Timed responses for each spatial probe and fishing choice. Set to `false` for self-paced responses. Practice is always self-paced. |
 | `default_response_deadline` | `4000` | Global battery deadline (ms) when participant has not exceeded warning limits (`canBeWarned()`). |
-| `long_response_deadline` | `6000` | Global battery extended deadline (ms) after warning limits. |
+| `long_response_deadline` | `6000` | Deadline (ms) on trials where warnings are suppressed. |
 | `include_instructions` | `true` | Includes HTML/SVG instructions, spatial warm-up (when spatial enabled), compact practice, and 4-item comprehension quiz. |
-| `n_practice_trials` | `12` | Cap on practice choice trials across the 3 practice nets (`goal_size`: `59`, `39`, `15`). |
+| `n_practice_trials` | `12` | Cap across practice nets of 59, 39 and 15 units. Completing all three takes at least 13 catches. |
 | `max_instruction_fails` | `3` | Maximum failed quiz attempts before ending outside `relmed` context. |
 | `preferredOrientation` | `'landscape'` | Gates phones to landscape orientation via `createTaskTimeline()`. |
 
@@ -186,7 +201,7 @@ jsPsych.run([blockStart, singleTrial]);
 | `include_spatial` | `BOOL` | `true` | Runs the Go → flash → 3-probe recall sequence before decision when `true`. |
 | `spatial_pre_flash_ms` | `INT` | `200` | Blank pre-flash delay (ms). |
 | `spatial_flash_ms` | `INT` | `500` | Simultaneous creature flash duration (ms). |
-| `update_duration_ms` | `INT` | `2000` | Caught-net update animation duration (`update_1` + `update_2`, ms). |
+| `update_duration_ms` | `INT` | `2000` | Total duration of the two net update stages (ms). |
 | `response_deadline` | `INT` | `0` | Per-probe & decision timeout in ms (`<= 0` = self-paced). |
 | `warning_duration` | `INT` | `1000` | Soft warning toast duration (ms) before advancing on timeout. |
 | `show_warning` | `BOOL` | `true` | Shows `"Didn't catch a response - moving on"` banner once per timed-out trial. |

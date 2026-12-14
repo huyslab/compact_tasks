@@ -1,27 +1,23 @@
 /**
  * Fishing Net Task — Instructions, Compact Practice & Comprehension Quiz
  *
- * Recreates all visual examples dynamically using renderFishingStageHTML()
- * (no static instruction/quiz screenshots, no PIS, no debrief).
+ * Examples use the same artwork and catch rules as the task.
  */
 
 import { FISHING_NET_PRACTICE } from './sequences/practice.js';
 import {
+    CREATURE_SVGS,
+    FISHING_NET_DEFAULTS,
     bindScheduleRow,
     getCreatures,
     getOrderedOptions,
     renderFishingStageHTML,
+    renderNetStackHTML,
     resolveFishingNetStimulusSet,
-    shouldRunSpatialTask
+    shouldRunSpatialTask,
+    stepFishingNetChoice
 } from './utils.js';
 import { createInstructionsKickOut, updateState } from '@utils/index.js';
-
-function isSpatialEnabled(settings) {
-    const interval = settings.spatial_task_interval;
-    if (interval === null || interval === false || interval === undefined) return false;
-    const num = Number(interval);
-    return !Number.isNaN(num) && num >= 0;
-}
 
 function makeProgressHeader(stepIndex, totalSteps, label) {
     const dots = Array.from({ length: totalSteps }, (_, i) => {
@@ -36,94 +32,85 @@ function makeProgressHeader(stepIndex, totalSteps, label) {
     `;
 }
 
-function makePageHTML({ stepIndex, totalSteps, label = 'Instructions', title, bodyHTML, previewHTML = '' }) {
-    return `
-        <div class="fn-page-inner">
-            ${makeProgressHeader(stepIndex, totalSteps, label)}
-            <h2 class="fn-card-title">${title}</h2>
-            <div class="fn-card-body">${bodyHTML}</div>
-            ${previewHTML}
-        </div>
-    `;
+function instructionPages(settings, pages) {
+    return {
+        type: jsPsychInstructions,
+        css_classes: ['fn-instructions-host'],
+        show_clickable_nav: true,
+        button_label_previous: 'Back',
+        allow_keys: () => Boolean(window.simulating),
+        allow_backward: () => !window.simulating,
+        pages: pages.map(({ label, title, bodyHTML, previewHTML }, index) => `
+            <div class="fn-page-inner">
+                ${makeProgressHeader(index, pages.length, label)}
+                <div class="fn-instruction-copy">
+                    <h2 class="fn-card-title">${title}</h2>
+                    <div class="fn-card-body">${bodyHTML}</div>
+                </div>
+                <div class="fn-example" inert>${previewHTML}</div>
+            </div>
+        `),
+        data: { trialphase: `${settings.task_name}_instruction` }
+    };
+}
+
+function catchCount(n) {
+    return `${n} ${n === 1 ? 'catch' : 'catches'}`;
+}
+
+function hasPractice(settings) {
+    return (settings.n_practice_trials ?? FISHING_NET_DEFAULTS.n_practice_trials) > 0;
+}
+
+function welcomePage(settings, stimulusSet, spatialEnabled) {
+    const creatures = Object.values(getCreatures(stimulusSet));
+    return {
+        label: 'Fishing Net',
+        title: `Catch sea creatures to fill <span class="fn-welcome-net">your net ${CREATURE_SVGS.net}</span>`,
+        bodyHTML: `<p>${spatialEnabled ? 'From your submarine, spot three creatures. Choose one to catch.' : 'From your submarine, choose one of three creatures to catch.'}</p>
+            <p>You have <strong>${catchCount(settings.n_trials)}</strong> to fill as many nets as you can.</p>
+            <p>Each full net earns one money bag towards your bonus.</p>`,
+        previewHTML: `<div class="fn-lineup">${creatures.map(c => CREATURE_SVGS[c.key]).join('')}</div>`
+    };
 }
 
 /**
  * Build the spatial-attention instruction pages + 1 spatial warm-up trial.
  */
 function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requestedStimulusMode, instanceId) {
-    const creatures = getCreatures(stimulusSet);
-    const interval = Number(settings.spatial_task_interval);
-    const cadencePhrase = interval === 0
-        ? 'before each catch'
-        : `every ${interval + 1} catches`;
-
-    const flashPreview = renderFishingStageHTML({
+    const interval = Math.floor(Number(settings.spatial_task_interval));
+    const cadence = interval === 0 ? 'Before each catch' : `Once every ${interval + 1} catches`;
+    const example = {
         phase: 'spatial_only',
-        subphase: 'flash',
         stimulusSet,
         isPreview: true,
         compactPreview: true,
         touchMode,
-        blocksCompleted: 0,
-        totalTrialsCompleted: 0,
         maxTrials: settings.n_trials,
+        hideNetBar: true,
         spatialPositions: {
-            1: { x: -0.05, y: 0.45 },
+            1: { x: -0.05, y: 0.35 },
             2: { x: -0.58, y: 0.05 },
-            3: { x: 0.46, y: -0.35 }
-        },
-        showFlashCreatures: true,
-        hideNetBar: true
-    });
-
-    const recallPreview = renderFishingStageHTML({
-        phase: 'spatial_only',
-        subphase: 'recall',
-        stimulusSet,
-        isPreview: true,
-        compactPreview: true,
-        touchMode,
-        blocksCompleted: 0,
-        totalTrialsCompleted: 0,
-        maxTrials: settings.n_trials,
-        probeCreatureId: 1,
-        probeStep: 1,
-        probeTotal: 3,
-        hideNetBar: true
-    });
-
-    const introPages = {
-        type: jsPsychInstructions,
-        css_classes: ['fn-instructions-host'],
-        show_clickable_nav: true,
-        allow_keys: () => Boolean(window.simulating),
-        allow_backward: () => !window.simulating,
-        pages: [
-            makePageHTML({
-                stepIndex: 0,
-                totalSteps: 3,
-                title: 'Welcome to the Fishing Net game',
-                bodyHTML: `<p>You are the captain of a submarine trying to fill as many fishing nets with seafood as possible within <strong>${settings.n_trials} catches</strong>.</p>
-                    <p>Before you start fishing, let's look at a quick visual check that appears ${cadencePhrase}.</p>`
-            }),
-            makePageHTML({
-                stepIndex: 1,
-                totalSteps: 3,
-                title: 'Step 1: Spot the creatures',
-                bodyHTML: `<p>When you press <strong>Go</strong>, the three creatures (${creatures[1].label.toLowerCase()}, ${creatures[2].label.toLowerCase()}, and ${creatures[3].label.toLowerCase()}) will briefly flash in your submarine window for half a second.</p>`,
-                previewHTML: flashPreview
-            }),
-            makePageHTML({
-                stepIndex: 2,
-                totalSteps: 3,
-                title: 'Step 2: Mark where each appeared',
-                bodyHTML: `<p>Next, each creature will appear one at a time in the top-left corner. ${touchMode ? 'Tap' : 'Click'} where you saw it flash on the screen.</p>
-                    <p>Your spotting accuracy is an attention check and <strong>does not affect your fishing offers or bonus</strong>. Click <strong>Next</strong> to try one quick warm-up.</p>`,
-                previewHTML: recallPreview
-            })
-        ],
-        data: { trialphase: `${settings.task_name}_instruction` }
+            3: { x: 0.46, y: -0.28 }
+        }
     };
+    const introPages = instructionPages(settings, [
+        welcomePage(settings, stimulusSet, true),
+        {
+            label: 'Finding the creatures',
+            title: 'Watch where they flash',
+            bodyHTML: `<p>${cadence}, press <strong>Go</strong> when you’re ready.</p>
+                <p>All three creatures appear together briefly. Try to remember each spot.</p>`,
+            previewHTML: renderFishingStageHTML({ ...example, subphase: 'flash', showFlashCreatures: true })
+        },
+        {
+            label: 'Finding the creatures',
+            title: 'Mark each spot',
+            bodyHTML: `<p>Look at the picture in the <strong>top left</strong>. ${touchMode ? 'Tap' : 'Click'} where that creature flashed. Do this for all three, in the order shown.</p>
+                <p>These answers don’t affect what you can catch or your bonus. Try it once now.</p>`,
+            previewHTML: renderFishingStageHTML({ ...example, subphase: 'recall', probeCreatureId: 1 })
+        }
+    ]);
 
     const warmupRow = FISHING_NET_PRACTICE.spatial_warmup[0];
     const warmupTrial = {
@@ -154,135 +141,96 @@ function createSpatialIntroAndWarmup(settings, touchMode, stimulusSet, requested
     return [introPages, warmupTrial];
 }
 
-/**
- * Build the main fishing-rule instruction pages using live HTML/CSS/SVG previews.
- */
+// Compare both choices from the same net, using the game's own catch rules.
+function netComparison(example) {
+    const { bucketItem, bucketContents, goalSize, options, stimulusSet } = example;
+    const creatures = getCreatures(stimulusSet);
+    const offers = Object.fromEntries(options.map(o => [o.id, o.val]));
+    const after = (choice) => stepFishingNetChoice({
+        priorBucketItem: bucketItem, priorBucketContents: bucketContents,
+        goalSize, offers, choice, stimulusSet
+    });
+    const row = (label, net) => `
+        <div class="fn-example-row">
+            <span>${label}</span>
+            <span class="fn-net-icon-wrap">${renderNetStackHTML(creatures[net.bucketItem].key)}</span>
+            <div class="fn-net-target">
+                <div class="fn-net-fill fn-net-fill-amber" style="width: ${100 * net.bucketContents / goalSize}%"></div>
+            </div>
+        </div>`;
+    return `<div class="fn-comparison">
+        ${row('Your net now', example)}
+        ${row(`Catch more ${creatures[bucketItem].plural}`, after(bucketItem))}
+        ${row(`Switch to ${creatures[1].plural}`, after(1))}
+    </div>`;
+}
+
 function createMainInstructionPages(settings, touchMode, spatialEnabled, stimulusSet) {
     const creatures = getCreatures(stimulusSet);
-    const sampleOptions = getOrderedOptions({
-        fish_val: 6,
-        octopus_val: 11,
-        crab_val: 8,
-        fish_choice_height: 0.4,
-        oct_choice_height: 0.1,
-        crab_choice_height: -0.2
-    }, stimulusSet);
-
-    const offerPreview = renderFishingStageHTML({
+    const current = creatures[2].plural;
+    const offers = { fish_val: 12, octopus_val: 6, crab_val: 8 };
+    const example = {
         phase: 'trial',
         subphase: 'decision',
         stimulusSet,
         isPreview: true,
         compactPreview: true,
         touchMode,
-        blocksCompleted: 2,
-        totalTrialsCompleted: 14,
         maxTrials: settings.n_trials,
+        totalTrialsCompleted: Math.min(3, settings.n_trials - 1),
         goalSize: 40,
         bucketItem: 2,
         bucketContents: 18,
-        options: sampleOptions
-    });
-
-    const negativeOptions = getOrderedOptions({
-        crab_val: 7,
-        octopus_val: -4,
-        fish_val: 10,
-        crab_choice_height: 0.4,
-        oct_choice_height: 0.1,
-        fish_choice_height: -0.2
-    }, stimulusSet);
-
-    const negativePreview = renderFishingStageHTML({
-        phase: 'trial',
-        subphase: 'decision',
-        stimulusSet,
-        isPreview: true,
-        compactPreview: true,
-        touchMode,
-        blocksCompleted: 2,
-        totalTrialsCompleted: 15,
-        maxTrials: settings.n_trials,
-        goalSize: 40,
-        bucketItem: 2,
-        bucketContents: 18,
-        options: negativeOptions
-    });
-
-    const hudPreview = renderFishingStageHTML({
-        phase: 'trial',
-        subphase: 'decision',
-        stimulusSet,
-        isPreview: true,
-        compactPreview: true,
-        touchMode,
-        blocksCompleted: 5,
-        totalTrialsCompleted: Math.min(36, Math.max(1, settings.n_trials - 10)),
-        maxTrials: settings.n_trials,
-        goalSize: 34,
-        bucketItem: 3,
-        bucketContents: 16,
-        options: sampleOptions
-    });
-
-    const controlsText = touchMode
-        ? 'Tap a creature (or its bar) to catch it.'
-        : 'Click a creature (or its bar) to catch it.';
-
+        options: getOrderedOptions(offers, stimulusSet)
+    };
+    const used = Math.min(6, Math.ceil(settings.n_trials / 3));
+    const remaining = settings.n_trials - used;
     const pages = [];
-    if (!spatialEnabled) {
-        pages.push({
-            title: 'Welcome to the Fishing Net game',
-            bodyHTML: `<p>You are the captain of a submarine trying to fill as many fishing nets with seafood as possible within <strong>${settings.n_trials} catches</strong>.</p>
-                <p>Each full net earns you a money bag toward your bonus payment.</p>`,
-            previewHTML: ''
-        });
-    }
+    if (!spatialEnabled) pages.push(welcomePage(settings, stimulusSet, false));
 
     pages.push(
         {
-            title: 'Catching seafood to fill your net',
-            bodyHTML: `<p>On each turn, three creatures appear with bars showing how much you can add to your net. The bar at the bottom shows how full your net is and its target size.</p>
-                <p>${controlsText}</p>`,
-            previewHTML: offerPreview
+            label: 'Fishing',
+            title: 'Choose one creature',
+            bodyHTML: `<p>${touchMode ? 'Tap' : 'Click'} a creature or its bar. A <strong>longer green bar</strong> means a bigger catch.</p>
+                <p>The picture at the bottom shows what’s in your net. The blue bar shows how full it is.</p>`,
+            previewHTML: renderFishingStageHTML(example)
         },
         {
-            title: 'One creature type at a time',
-            bodyHTML: `<p>Your net can only hold <strong>one type of creature</strong> at once. Here, the net currently contains ${creatures[2].plural}.</p>
-                <p>If you switch to catching ${creatures[1].plural} or ${creatures[3].plural} instead, you will <strong>forfeit everything currently in your net</strong> and start filling it fresh with the new creature.</p>
-                <p>Even so, switching is sometimes faster when another creature offers a much larger catch!</p>`,
-            previewHTML: offerPreview
+            label: 'Fishing',
+            title: 'One kind at a time',
+            bodyHTML: `<p>Your net holds <strong>one kind of creature</strong>. Here, catching more ${current} adds to your net.</p>
+                <p>If you switch to ${creatures[1].plural}, you let all the ${current} go. Only the new catch goes in.</p>
+                <p>Sometimes switching fills the net faster.</p>`,
+            previewHTML: netComparison(example)
         },
         {
-            title: 'Red bars subtract from your net',
-            bodyHTML: `<p>Green bars add seafood to your net. Sometimes a bar turns <strong style="color:#be123c;">red</strong>—if you keep catching that creature, you will <strong>lose that red amount</strong> from your net (down to empty).</p>
-                <p>Amounts change gradually from turn to turn, with occasional sudden jumps up or down.</p>`,
-            previewHTML: negativePreview
+            label: 'Fishing',
+            title: 'A red bar means a loss',
+            bodyHTML: `<p>Bars usually change a little each turn. Sometimes they change a lot.</p>
+                <p>Here, choosing ${current} again takes the amount in <strong>red</strong> out of your net. You can’t lose more than you have.</p>`,
+            previewHTML: renderFishingStageHTML({
+                ...example,
+                selectedChoiceId: example.bucketItem,
+                options: getOrderedOptions({ ...offers, octopus_val: -6 }, stimulusSet)
+            })
         },
         {
-            title: 'Limited catches & earning nets',
-            bodyHTML: `<p>The top-right counter shows how many <strong>nets you have filled</strong> (money bag) and how many <strong>catches you have left</strong> out of ${settings.n_trials}.</p>
-                <p>Fill as many nets as you can before your catches run out. Next, you'll play a short practice round!</p>`,
-            previewHTML: hudPreview
+            label: 'Fishing',
+            title: 'How many catches are left?',
+            bodyHTML: `<p>At the top right, <strong>${remaining}/${settings.n_trials}</strong> means <strong>${catchCount(remaining)} left</strong>. At zero, the game ends.</p>
+                <p>The bag counts full nets. At each new fishing spot, the net size and the bars can change.</p>
+                <p>${hasPractice(settings) ? 'Next, practise at your own pace. Then answer four questions.' : 'Next, answer four questions.'}</p>`,
+            previewHTML: renderFishingStageHTML({
+                ...example,
+                phase: 'finish_block',
+                subphase: 'finish_block',
+                blocksCompleted: 1,
+                totalTrialsCompleted: used
+            })
         }
     );
-
-    const total = pages.length;
-    return {
-        type: jsPsychInstructions,
-        css_classes: ['fn-instructions-host'],
-        show_clickable_nav: true,
-        allow_keys: () => Boolean(window.simulating),
-        allow_backward: () => !window.simulating,
-        pages: pages.map((p, idx) => makePageHTML({
-            stepIndex: idx,
-            totalSteps: total,
-            title: p.title,
-            bodyHTML: p.bodyHTML,
-            previewHTML: p.previewHTML
-        })),
-        data: { trialphase: `${settings.task_name}_instruction` }
-    };
+    return instructionPages(settings, pages);
 }
 
 /**
@@ -290,7 +238,7 @@ function createMainInstructionPages(settings, touchMode, spatialEnabled, stimulu
  * capped at settings.n_practice_trials (default 12).
  */
 function createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusMode, instanceId) {
-    const maxPracticeTrials = settings.n_practice_trials ?? 12;
+    const maxPracticeTrials = settings.n_practice_trials ?? FISHING_NET_DEFAULTS.n_practice_trials;
     const practiceBlocks = FISHING_NET_PRACTICE.blocks.map((blk, i) => ({
         block: i + 1,
         goal_size: blk.goal_size,
@@ -416,7 +364,8 @@ function createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusM
                 blocks_completed: () => state.netsCompleted,
                 goal_size: () => curBlock().goal_size,
                 prior_bucket_item: () => state.bucketItem,
-                button_label: () => (state.blockIdx >= practiceBlocks.length - 1 ? 'Continue to quick quiz' : 'Next practice net'),
+                button_label: () => (state.totalTrials >= maxPracticeTrials || state.blockIdx >= practiceBlocks.length - 1
+                    ? 'Continue to quiz' : 'Next practice net'),
                 data: {
                     trialphase: `${settings.task_name}_practice_finish_block`,
                     stimulus_set_mode: requestedStimulusMode,
@@ -447,7 +396,9 @@ function createCompactPracticeTimeline(settings, stimulusSet, requestedStimulusM
  */
 function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
     const creatures = getCreatures(stimulusSet);
-    const remainingDemo = Math.max(1, settings.n_trials - 36);
+    // Keep "used" and "left" distinct even in short runs.
+    const usedDemo = Math.min(36, Math.floor((settings.n_trials - 1) / 2));
+    const remainingDemo = settings.n_trials - usedDemo;
 
     const scenarioOptions = getOrderedOptions({
         fish_val: 5,
@@ -465,8 +416,8 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         isPreview: true,
         compactPreview: true,
         touchMode,
-        blocksCompleted: 3,
-        totalTrialsCompleted: 18,
+        blocksCompleted: settings.n_trials > 18 ? 3 : 0,
+        totalTrialsCompleted: Math.min(18, settings.n_trials - 1),
         maxTrials: settings.n_trials,
         goalSize: 42,
         bucketItem: 3, // Third creature currently in net
@@ -481,8 +432,8 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         isPreview: true,
         compactPreview: true,
         touchMode,
-        blocksCompleted: 8,
-        totalTrialsCompleted: settings.n_trials - remainingDemo,
+        blocksCompleted: Math.min(8, Math.floor(usedDemo / 4)),
+        totalTrialsCompleted: usedDemo,
         maxTrials: settings.n_trials,
         goalSize: 46,
         bucketItem: 3,
@@ -490,54 +441,56 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         options: scenarioOptions
     });
 
+    const current = creatures[3].plural;
+    const other = creatures[2].plural;
     const questions = [
         {
             name: 'q1_negative_bar',
-            prompt: `If you keep catching <strong>${creatures[3].plural}</strong> in this example, what will happen?`,
+            prompt: `What happens if you choose ${current} again here?`,
             previewHTML: q12Preview,
             options: [
-                `The red amount next to the ${creatures[3].label.toLowerCase()} will be added to your net.`,
-                'Your net will empty completely.',
-                `The red amount next to the ${creatures[3].label.toLowerCase()} will be subtracted from your net.`
+                'I gain the amount in red.',
+                'I lose everything in my net.',
+                'I lose the amount in red.'
             ],
             correctIndex: 2,
-            explanation: 'A red bar means a negative amount. Catching the same creature when its bar is red subtracts that red amount from your net.'
+            explanation: `You lose the amount in red. Here you’d still have some ${current} left.`
         },
         {
             name: 'q2_switch_forfeit',
-            prompt: `If you choose to catch <strong>${creatures[2].plural}</strong> instead of ${creatures[3].plural} here, what will happen?`,
+            prompt: `What happens if you switch from ${current} to ${other} here?`,
             previewHTML: q12Preview,
             options: [
-                `The ${creatures[2].label.toLowerCase()} amount will be added on top of the ${creatures[3].plural} in your net.`,
-                `You will lose the ${creatures[3].plural} currently in your net and start fresh with the ${creatures[2].label.toLowerCase()} amount.`,
-                'Nothing in your net will change.'
+                `I keep the ${current} and add the ${other}.`,
+                `I let the ${current} go and start with just the ${other}.`,
+                'My net stays the same.'
             ],
             correctIndex: 1,
-            explanation: 'Your net can only hold one creature type at a time. Switching empties your previous progress and starts filling the net with the new creature.'
+            explanation: `Switching lets all the ${current} go. Only the new ${other} go into the net.`
         },
         {
             name: 'q3_strategy',
-            prompt: 'Once you start filling a net with one creature, should you always keep catching that same creature?',
+            prompt: 'Which choice fills a net faster?',
             previewHTML: '',
             options: [
-                'True — once you start collecting a creature, you should never switch.',
-                'False — you should always pick whichever creature has the tallest green bar.',
-                'False — it depends on the situation; sometimes switching helps you fill the net faster.'
+                'It’s always faster to keep catching the same creature.',
+                'It’s always faster to pick the longest green bar.',
+                'It depends. Sometimes switching is faster.'
             ],
             correctIndex: 2,
-            explanation: 'Sometimes it is faster to switch if your current creature shrinks or turns red while another offers a much bigger catch, though late in a net sticking is often faster.'
+            explanation: 'Sometimes switching is faster. A bigger catch can make up for what you let go.'
         },
         {
             name: 'q4_remaining_catches',
-            prompt: `Look at the top-right counter showing <strong>${remainingDemo}/${settings.n_trials}</strong>. What does that number tell you?`,
+            prompt: `What does ${remainingDemo}/${settings.n_trials} in the top right mean?`,
             previewHTML: q4Preview,
             options: [
-                `You have ${remainingDemo} catches left.`,
-                `You have caught ${remainingDemo} creatures so far.`,
-                `You have filled ${remainingDemo} nets.`
+                `I have ${catchCount(remainingDemo)} left.`,
+                `I’ve used ${catchCount(remainingDemo)}.`,
+                `I’ve filled ${remainingDemo} ${remainingDemo === 1 ? 'net' : 'nets'}.`
             ],
             correctIndex: 0,
-            explanation: `The fraction ${remainingDemo}/${settings.n_trials} shows how many catches remain out of ${settings.n_trials} total.`
+            explanation: `${remainingDemo}/${settings.n_trials} means you have ${catchCount(remainingDemo)} left. The money bag counts full nets.`
         }
     ];
 
@@ -553,18 +506,18 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
 
     const questionTrials = questions.map((q, qIdx) => ({
         type: jsPsychHtmlButtonResponse,
-        css_classes: ['fn-card', 'fn-quiz-card'],
+        css_classes: ['fn-card', 'fn-quiz-card', 'fn-quiz-question'],
         stimulus: () => {
             const failCount = getFailCount();
             const warnBanner = (window.context !== 'relmed' && failCount >= (maxFails - 1))
-                ? `<div class="fn-feedback-box">Please read carefully — this is your final attempt before the task ends.</div>`
+                ? `<div class="fn-feedback-box">Last try before the task ends</div>`
                 : '';
             return `
                 <div class="fn-page-inner">
                     ${makeProgressHeader(qIdx, questions.length, `Question ${qIdx + 1} of ${questions.length}`)}
                     ${warnBanner}
                     <div class="fn-card-body"><p><strong>${q.prompt}</strong></p></div>
-                    ${q.previewHTML}
+                    ${q.previewHTML ? `<div class="fn-example" inert>${q.previewHTML}</div>` : ''}
                 </div>
             `;
         },
@@ -597,22 +550,16 @@ function createComprehensionQuizTimeline(settings, touchMode, stimulusSet) {
         timeline: [
             {
                 type: jsPsychHtmlButtonResponse,
-                css_classes: ['fn-card', 'fn-quiz-card'],
+                css_classes: ['fn-card', 'fn-quiz-card', 'fn-quiz-review'],
                 stimulus: () => {
                     const wrongItems = questions
-                        .filter((q, i) => quizResults.answers[i] !== q.correctIndex)
-                        .map((q) => `
-                            <div class="fn-feedback-box">
-                                <p><strong>Question:</strong> ${q.prompt}</p>
-                                <p><strong>Correct answer:</strong> ${q.options[q.correctIndex]}</p>
-                                <p>${q.explanation}</p>
-                            </div>
-                        `).join('');
+                        .map((q, i) => quizResults.answers[i] === q.correctIndex ? '' :
+                            `<p><strong>Question ${i + 1}</strong> ${q.explanation}</p>`)
+                        .join('');
                     return `
                         <div class="fn-page-inner">
-                            <h2 class="fn-card-title">Let's review those questions</h2>
-                            <div class="fn-card-body"><p>A couple of answers weren't quite right. Review the explanations below, then choose whether to retry the quiz or re-read the instructions.</p></div>
-                            ${wrongItems}
+                            <h2 class="fn-card-title">Let’s go over the answers</h2>
+                            <div class="fn-card-body">${wrongItems}</div>
                         </div>
                     `;
                 },
@@ -662,7 +609,7 @@ export function fishingNetInstructions(settings, instanceId = null) {
     const touchCapable = (navigator.maxTouchPoints || 0) > 0;
     const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const touchMode = touchCapable && !finePointer;
-    const spatialEnabled = isSpatialEnabled(settings);
+    const spatialEnabled = shouldRunSpatialTask(0, settings.spatial_task_interval);
     const requestedStimulusMode = String(settings.stimulus_set ?? 'set_1');
     const stimulusSet = resolveFishingNetStimulusSet(settings, settings.session ?? window.session);
 
@@ -696,15 +643,15 @@ export function fishingNetInstructions(settings, instanceId = null) {
                 css_classes: ['fn-card', 'fn-quiz-card'],
                 stimulus: `
                     <div class="fn-page-inner">
-                        <h2 class="fn-card-title">Ready to start fishing!</h2>
+                        <h2 class="fn-card-title">${hasPractice(settings) ? 'Practice complete' : 'Quiz complete'}</h2>
                         <div class="fn-card-body">
-                            <p>You're ready for the real game. You will have <strong>${settings.n_trials} catches</strong> in total to fill as many nets as you can.</p>
-                            ${spatialEnabled ? '<p>Remember: spotting where creatures flash is an attention check and does not affect your fishing offers or net bonus.</p>' : ''}
-                            ${settings.enforce_response_deadline ? '<p>Please respond promptly on each step — if you take too long, a reminder will appear and the game will move on.</p>' : ''}
+                            <p>You got all four questions right. Now try to fill as many nets as you can in <strong>${catchCount(settings.n_trials)}</strong>.</p>
+                            <p>${spatialEnabled ? 'Keep marking each spot as accurately as you can. ' : ''}Only full nets count towards your bonus.</p>
+                            ${settings.enforce_response_deadline ? '<p>Each response has a time limit. If you miss a fishing choice, you use up one catch. Your net stays the same.</p>' : ''}
                         </div>
                     </div>
                 `,
-                choices: ['Start game'],
+                choices: ['Start main game'],
                 button_html: (choice) => `<button type="button" class="fn-btn fn-btn-primary">${choice}</button>`,
                 data: {
                     trialphase: `${settings.task_name}_ready`,

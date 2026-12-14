@@ -568,7 +568,8 @@ var jsPsychFishingNet = (function (jspsych) {
                 render({
                     phase: "trial",
                     subphase: "decision",
-                    options
+                    options,
+                    bannerText: trial.is_practice ? `${touchMode ? "Tap" : "Click"} a creature or its bar to catch it.` : null
                 });
 
                 const decisionOnset = performance.now();
@@ -648,7 +649,7 @@ var jsPsychFishingNet = (function (jspsych) {
                         return;
                     }
 
-                    // 2-stage net update at chosen creature's flash coordinate (1s + 1s in real run; fast in simulation)
+                    // Split the net update equally between the change and the resulting net.
                     const totalUpdateMs = simulating
                         ? (trial.is_practice ? 10 : 60)
                         : trial.update_duration_ms;
@@ -696,7 +697,9 @@ var jsPsychFishingNet = (function (jspsych) {
                                 subphase: "click_again",
                                 totalTrialsCompleted: trial.total_trials_completed + 1,
                                 bucketItem: transition.bucketItem,
-                                bucketContents: transition.bucketContents
+                                bucketContents: transition.bucketContents,
+                                switchTrial: transition.switchTrial,
+                                deltaDisplay: transition.deltaDisplay
                             });
 
                             const clickAgainArena = document.getElementById("fn-click-again-arena");

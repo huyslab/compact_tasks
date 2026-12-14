@@ -166,27 +166,29 @@ test('stepFishingNetChoice handles first trial, persist, negative floor, switch,
     assert.equal(sw.bucketContents, 9);
     assert.equal(sw.trialsInvested, 1);
 
-    // Strict > goalSize boundary: equal does not complete, greater completes
-    const eq = stepFishingNetChoice({
+    // An exact fill completes the net. Do not round a near miss up.
+    const catchOctopus = (offer) => stepFishingNetChoice({
         priorBucketItem: 2,
         priorBucketContents: 15,
         priorTrialsInvested: 2,
         goalSize: 20,
-        offers: { 1: 1, 2: 5, 3: 1 },
+        offers: { 1: 1, 2: offer, 3: 1 },
         choice: 2
     });
-    assert.equal(eq.bucketContents, 20);
-    assert.equal(eq.netCompleted, false);
+    assert.equal(catchOctopus(4.999999).netCompleted, false);
+    assert.equal(catchOctopus(5).netCompleted, true);
+    assert.equal(catchOctopus(5.1).netCompleted, true);
+});
 
-    const done = stepFishingNetChoice({
-        priorBucketItem: 2,
-        priorBucketContents: 20,
-        priorTrialsInvested: 3,
-        goalSize: 20,
-        offers: { 1: 1, 2: 0.1, 3: 1 },
-        choice: 2
-    });
-    assert.equal(done.netCompleted, true);
+test('bonus maximum counts exact fills with and without response deadlines', () => {
+    const row = { fish_val: 1, octopus_val: 18, crab_val: 2 };
+    const blocks = [
+        { goal_size: 36, trials: [row, row] },
+        { goal_size: 18, trials: [row] }
+    ];
+    for (const allowTimeout of [false, true]) {
+        assert.equal(computeMaxPossibleNets(blocks, 3, allowTimeout), 2);
+    }
 });
 
 test('computeMaxPossibleNets and 100-trial simulation on schedule_03', () => {
@@ -335,7 +337,7 @@ test('computeSpatialSummary and parseFishingNetResumption behave as specified', 
     );
 });
 
-test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial schedule_03, spatial_task_interval, and resumption', async () => {
+test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial schedule_03, spatial_task_interval, and resumption', async (t) => {
     const root = process.cwd();
     module.registerHooks({
         resolve(specifier, context, nextResolve) {
@@ -482,11 +484,22 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         const { computeRelativeFishingNetBonus } = await import('../tasks/fishing-net/index.js');
 
         // 1. Default config: instructions + practice + quiz + 100 trials on schedule_03, spatial_task_interval = 0
-        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        globalThis.jsPsych = globalThis.initJsPsych({
+            display_element: 'display_element',
+            on_trial_start(trial) {
+                if (trial.phase !== 'trial') return;
+                assert.equal(trial.update_duration_ms, 2000);
+                assert.equal(trial.response_deadline, trial.is_practice ? 0 : 4000);
+            }
+        });
         const t1 = await createTaskTimeline('fishing_net', {});
         await globalThis.jsPsych.simulate(t1, 'data-only');
         const main1 = globalThis.jsPsych.data.get().filter({ trial_type: 'fishing-net', phase: 'trial', is_practice: false }).values();
         const quiz1 = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_quiz_question' }).values();
+        const practice = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net_practice_trial' }).values();
+        assert.equal(practice.length, 12);
+        assert.ok(practice.every(row => row.is_practice && row.include_spatial));
+        assert.deepEqual(quiz1.map(row => row.correct_index), [2, 1, 2, 0]);
         const bonus1 = computeRelativeFishingNetBonus();
         assert.equal(main1.length, 100);
         assert.ok(main1.every((t) => t.include_spatial === true));
@@ -532,6 +545,18 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         assert.equal(main4[0].prior_bucket_contents, 18.5);
         assert.equal(main4[0].prior_trials_invested, 2);
         assert.ok(bonus4.earned >= 1);
+
+        // On schedule_03, net 5 offers 18 octopuses on rows 19 and 20 against a target of 36.
+        globalThis.location.search = '?participant_id=debug_sim&module_state=fishing_net_block_5_trial_19_total_51_nets_4_item_2_contents_18_invested_1';
+        globalThis.jsPsych = globalThis.initJsPsych({ display_element: 'display_element' });
+        const exactFillTimeline = await createTaskTimeline('fishing_net', { n_trials: 53 });
+        await globalThis.jsPsych.simulate(exactFillTimeline, 'data-only');
+        const [fill, next] = globalThis.jsPsych.data.get().filter({ trialphase: 'fishing_net' }).values();
+        assert.equal(fill.bucket_contents, 36);
+        assert.equal(fill.net_completed, true);
+        assert.equal(next.block, 6);
+        assert.equal(next.prior_bucket_contents, 0);
+        assert.equal(computeRelativeFishingNetBonus().earned, 5);
 
         // 5. Multi-session: same deterministic 1-of-4 schedule across Session 1 & Session 2, distinct creature sets,
         // and programmatic participant_id override without mutating window.participantID
@@ -637,6 +662,8 @@ test('end-to-end createTaskTimeline + jsPsych.simulate covers default 100-trial 
         globalThis.session_state = {};
 
         // 9. Prolific quiz failure limit enforcement (#2) even when window.max_instruction_fails is undefined
+        // The Prolific kick-out submits results even on localhost. Keep the simulation offline.
+        t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
         globalThis.location.hostname = 'localhost';
         globalThis.location.search = '?participant_id=debug_sim';
         globalThis.context = 'prolific';

@@ -188,14 +188,18 @@ export function getOrderedOptions(trialRow, stimulusSet = 'set_1') {
     }));
 }
 
+// Use the same completion rule for actual catches and the bonus maximum.
+function isNetFull(contents, goalSize) {
+    return contents >= goalSize;
+}
+
 /**
  * Pure state-transition function for a single choice in the Fishing Net task.
- * Mirrors PsychoJS logic:
  * - First trial of a block (`priorBucketItem === 0`): not a switch (`switchTrial = 0`).
  * - Switching (`choice !== priorBucketItem` when `priorBucketItem !== 0`): forfeits prior contents,
  *   new contents become `max(0, offers[choice])`.
  * - Persisting (`choice === priorBucketItem` or first trial): adds `offers[choice]`, floored at `0`.
- * - Net completes when `bucketContents > goalSize` (strictly greater, matching PsychoJS).
+ * - Reaching or exceeding the target completes the net.
  *
  * @param {Object} params
  * @param {number} params.priorBucketItem - 0 (empty) or 1/2/3
@@ -246,7 +250,7 @@ export function stepFishingNetChoice({
             ? -Math.min(priorBucketContents, Math.abs(chosenOffer))
             : chosenOffer);
 
-    const netCompleted = bucketContents > goalSize;
+    const netCompleted = isNetFull(bucketContents, goalSize);
     const trialsInvested = (isFirstChoiceInBlock || switchTrial === 1) ? 1 : (priorTrialsInvested + 1);
 
     return {
@@ -373,7 +377,7 @@ export function computeMaxPossibleNets(scheduleBlocks, nTrials, allowTimeout = t
             }
 
             best = nextBest;
-            if (Math.max(best[1] ?? -1, best[2] ?? -1, best[3] ?? -1) > goal) {
+            if (isNetFull(Math.max(best[1] ?? -1, best[2] ?? -1, best[3] ?? -1), goal)) {
                 minTrialsForBlock = r + 1;
                 break;
             }
@@ -465,7 +469,7 @@ export function bindScheduleRow(getBlock, getRow) {
     };
 }
 
-function renderNetStackHTML(creatureKey) {
+export function renderNetStackHTML(creatureKey) {
     if (!creatureKey || !CREATURE_SVGS[creatureKey]) {
         return `<span class="fn-net-stack-layer">${CREATURE_SVGS.net}</span>`;
     }
@@ -710,7 +714,7 @@ export function renderFishingStageHTML(viewState) {
         arenaContent = `
             <div class="fn-center-prompt">
                 <p class="fn-prompt-title">${isPractice ? 'Practice fishing spot' : 'New fishing spot'}</p>
-                <p class="fn-prompt-sub">The target size of your new net is shown below.</p>
+                <p class="fn-prompt-sub">${isPractice ? 'The bar below shows the size of your net. Practice won’t count towards your bonus.' : 'The target size of your new net is shown below.'}</p>
                 ${isPreview ? '' : `<button type="button" class="fn-btn fn-btn-primary" id="fn-start-block-btn">${btnText}</button>`}
             </div>
         `;
@@ -722,8 +726,8 @@ export function renderFishingStageHTML(viewState) {
                     <span class="fn-reward-plus">+1</span>
                     <span class="fn-reward-bag">${CREATURE_SVGS.money_bag}</span>
                 </div>
-                <p class="fn-prompt-title">Well done, you filled a net!</p>
-                <p class="fn-prompt-sub">Moving to a new fishing spot with a fresh net.</p>
+                <p class="fn-prompt-title">${isPreview ? 'One full net' : 'Well done, you filled a net!'}</p>
+                ${isPreview || isPractice ? '' : '<p class="fn-prompt-sub">Moving to a new fishing spot with a fresh net.</p>'}
                 ${isPreview ? '' : `<button type="button" class="fn-btn fn-btn-primary" id="fn-finish-block-btn">${btnText}</button>`}
             </div>
         `;
@@ -744,6 +748,8 @@ export function renderFishingStageHTML(viewState) {
         arenaContent = `<div class="fn-flash-layer">${creaturesHTML}</div>`;
     } else if (subphase === 'recall' && probeCreatureId) {
         const probeCreature = creatures[probeCreatureId];
+        const spot = isPreview && spatialPositions?.[probeCreatureId];
+        const marker = spot && normToArenaPct(spot.x, spot.y);
         arenaContent = `
             <div class="fn-recall-layer" id="fn-recall-arena">
                 <div class="fn-probe-badge">
@@ -753,7 +759,7 @@ export function renderFishingStageHTML(viewState) {
                     <span class="fn-probe-step">${probeStep}/${probeTotal}</span>
                 </div>
                 <div class="fn-recall-hint">${touchMode ? 'Tap' : 'Click'} where you saw the ${probeCreature.label.toLowerCase()}</div>
-                <div class="fn-click-marker" id="fn-click-marker" hidden></div>
+                <div class="fn-click-marker" id="fn-click-marker" ${marker ? `style="left: ${marker.leftPct}%; top: ${marker.topPct}%"` : 'hidden'}></div>
             </div>
         `;
     } else if (subphase === 'decision') {
@@ -792,9 +798,22 @@ export function renderFishingStageHTML(viewState) {
             </div>
         `;
     } else if (subphase === 'click_again') {
+        let feedback = '';
+        if (isPractice) {
+            if (switchTrial) {
+                feedback = bucketContents > 0
+                    ? `You switched. Only the new ${creatures[bucketItem].plural} are in your net.`
+                    : 'You switched to a red bar. Your net is empty.';
+            } else if (deltaDisplay < 0) {
+                feedback = 'The red bar took some of your catch away.';
+            } else if (totalTrialsCompleted === 1) {
+                feedback = 'The blue bar shows how much you caught.';
+            }
+        }
         arenaContent = `
             <div class="fn-click-again-layer" id="fn-click-again-arena">
                 <div class="fn-center-prompt fn-click-again-prompt">
+                    ${feedback ? `<p class="fn-prompt-sub">${feedback}</p>` : ''}
                     <p class="fn-prompt-title">${touchMode ? 'Tap' : 'Click'} to fish again</p>
                 </div>
             </div>

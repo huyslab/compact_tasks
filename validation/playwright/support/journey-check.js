@@ -283,12 +283,20 @@ async function medicationQuestionnaireJourney(page, testInfo, hasTouch) {
 async function fishingNetJourney(page, testInfo, hasTouch) {
   await passOrientationHint(page, hasTouch);
 
+  const expectPageToFit = async () => {
+    const card = page.locator('.fn-instructions-host, .fn-quiz-question');
+    const overflow = await card.evaluate(el => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth));
+    expect(overflow, 'the example, prompt and controls should fit together').toBeLessThanOrEqual(1);
+  };
+
   // Spatial instructions (3 pages)
   await expect(page.locator('#jspsych-instructions-next'), 'spatial instructions should appear').toBeVisible({
     timeout: 15000,
   });
   await captureShot(page, testInfo, 'fishing-net', 'instructions');
   for (let i = 0; i < 3; i++) {
+    await expectPageToFit();
+    if (i === 2) await expect(page.locator('.fn-click-marker')).toBeVisible();
     await page.locator('#jspsych-instructions-next').click();
   }
 
@@ -332,10 +340,16 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
     timeout: 15000,
   });
   for (let i = 0; i < 4; i++) {
+    await expectPageToFit();
+    if (i === 1) {
+      await expect(page.locator('.fn-example-row')).toHaveCount(3);
+      await captureShot(page, testInfo, 'fishing-net', 'switching');
+    }
     await page.locator('#jspsych-instructions-next').click();
   }
 
-  // Compact practice loop (12 trials across 3 nets): drive until the first quiz question appears
+  // Quiz illustrations use the same rows. Only choose inside the playable stage.
+  const practiceChoices = page.locator('.fn-wrapper .fn-option-row');
   for (let guard = 0; guard < 1200; guard++) {
     if ((await page.locator('.fn-quiz-choice').count()) > 0) break;
 
@@ -355,9 +369,9 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
         }
       }
       await page.waitForTimeout(60);
-    } else if ((await page.locator('.fn-option-row').count()) > 0) {
-      const bestIdx = await page.evaluate(() => {
-        const bars = Array.from(document.querySelectorAll('.fn-option-row .fn-offer-bar'));
+    } else if ((await practiceChoices.count()) > 0) {
+      await expect(page.locator('.fn-decision-banner')).toContainText(hasTouch ? 'Tap' : 'Click');
+      const bestIdx = await practiceChoices.locator('.fn-offer-bar').evaluateAll(bars => {
         let best = 0;
         let bestVal = -Infinity;
         bars.forEach((b, idx) => {
@@ -369,7 +383,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
         });
         return best;
       });
-      await tapOrClick(page.locator('.fn-option-row').nth(bestIdx), hasTouch);
+      await tapOrClick(practiceChoices.nth(bestIdx), hasTouch);
     } else if ((await page.locator('#fn-click-again-arena').count()) > 0) {
       await tapOrClick(page.locator('#fn-click-again-arena'), hasTouch);
     } else if ((await page.locator('#fn-finish-block-btn').count()) > 0) {
@@ -383,6 +397,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
   for (const [qIdx, correctIdx] of [2, 1, 2, 0].entries()) {
     const choices = page.locator('.fn-quiz-choice');
     await expect(choices.first(), 'quiz choice should appear').toBeVisible({ timeout: 15000 });
+    await expectPageToFit();
     if (qIdx === 0) {
       await captureShot(page, testInfo, 'fishing-net', 'quiz');
     }
@@ -390,8 +405,9 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
   }
 
   // Ready screen -> start main game
-  const startGameBtn = page.getByRole('button', { name: 'Start game' });
-  await expect(startGameBtn, 'Start game button should appear').toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'Practice complete' })).toBeVisible({ timeout: 15000 });
+  const startGameBtn = page.getByRole('button', { name: 'Start main game' });
+  await expect(startGameBtn).toBeVisible();
   await tapOrClick(startGameBtn, hasTouch);
 
   // Main task Block 1 start_block
@@ -411,6 +427,7 @@ async function fishingNetJourney(page, testInfo, hasTouch) {
 
   const liveDecision = page.locator('.fn-stage[data-live-trial="true"][data-subphase="decision"]');
   await expect(liveDecision, 'live decision screen should appear').toBeVisible({ timeout: 15000 });
+  await expect(liveDecision.locator('.fn-decision-banner')).toHaveCount(0);
   const decisionMaskOpacity = await page.evaluate(() => {
     const mask = document.querySelector('.fn-recall-mask');
     return mask ? getComputedStyle(mask).opacity : null;
