@@ -42,6 +42,7 @@
     <script src="tasks/robot-factory/plugin-robot-gng.js"></script>
     <script src="tasks/robot-factory/plugin-robot-instructions.js"></script>
     <script src="tasks/robot-factory/plugin-robot-comprehension.js"></script>
+    <script src="tasks/fishing-net/plugin-fishing-net.js"></script>
 
     
     <!-- Core utilities -->
@@ -190,6 +191,8 @@
     <script type="module">
         // Import task registry functions
         import { createModuleTimeline, createTaskTimeline, getModule, getTask, getTaskInfo } from '@api/index.js';
+        import { completionMessage } from '@api/messages.js';
+        import { canPreview, missingModuleVariants, previewTaskConfig, resolveSessionKey, sessionOrder } from '@api/sessions.js';
         import { endExperiment, enterExperiment, getResumptionState, saveDataREDCap,
                  signalLoadSuccess } from '@utils/index.js';
 
@@ -201,8 +204,9 @@
             // everything since the last periodic save is lost.
             on_close: () => { saveDataREDCap(); },
             on_finish: function(data) {
-                // Display results
-                jsPsych.getDisplayElement().innerHTML = '<p>Thank you for participating! You may now close this tab.</p>';
+                jsPsych.getDisplayElement().innerHTML = window.previewMode
+                    ? '<p>Preview complete. No data was submitted.</p><p><a href="index.html">Back to task selector</a></p>'
+                    : '<p>Thank you for participating! You may now close this tab.</p>';
             }
         });
 
@@ -211,12 +215,13 @@
         // (as `module_state` was).
         const urlParams = new URLSearchParams(window.location.search);
 
-        // Get parameters from URL (populated by index.html's setup form redirect)
+        // Only selector links opt out of data collection. Study simulations still save.
+        window.previewMode = urlParams.get('preview') === '1';
+        if (window.previewMode) document.title = 'CoMPACT task preview';
         window.context = urlParams.get('context') || 'relmed';
         window.participantID = urlParams.get('participant_id') || '';
-        // Auto-play (jsPsych simulate): a participant id containing "simulate", or simulate=1,
-        // which the study website sends for test participants who choose to simulate
-        window.simulating = window.participantID.includes("simulate") || urlParams.get('simulate') === '1';
+        window.simulating = urlParams.get('simulate') === '1' ||
+            (!window.previewMode && window.participantID.includes("simulate"));
         window.debug = window.participantID.includes("debug") || window.participantID.includes("TST");
         // Resolves the website's `module_state`, falling back to the older `state` name
         window.last_state = getResumptionState();
@@ -228,81 +233,17 @@
             version: "1.6.0"
         });
 
-        // Which task to run. Vigour and reversal don't vary by session, but
-        // session is still a required field, and will be provided by the
-        // website.
+        // Keep the original session label for the study's records.
         window.session = urlParams.get('session') || '';
         const taskName = urlParams.get('task') || '';
         // A whole module (a sequence of tasks in one sitting, see api/module-registry.js) runs
         // instead of a single task when `module` is given, e.g. ?module=practice for CoMPACT's
-        // practice session. The module's own config sets each task's session and sequence.
+        // practice session. The session label selects the variant for all tasks in the module.
         const moduleName = urlParams.get('module') || '';
         window.module = moduleName || taskName;
 
-        // Order in which the study runs its reversal sequences, so the website's default
-        // "Session N" labels can select one. Week-style labels and raw sequence keys are
-        // matched against the registry directly and don't depend on this.
-        const sessionOrder = ['wk0', 'wk2', 'wk4', 'wk24', 'wk28'];
-
         /**
-         * Resolves a session label to a sequence key of a task in TaskRegistry (reversal picks
-         * its trial sequence from it, Robot Factory its rune alphabet).
-         *
-         * The label is whatever the study admin named the session in StudyManagement, so
-         * accept mymeds' default ("Session 1"), RELMED-style week labels ("Week 0"), and the
-         * raw keys ("wk0", "practice"). Availability comes from the registry rather than a
-         * hand-maintained list here, so adding a sequence there is enough.
-         *
-         * @param {string} label - The session label from the URL
-         * @param {string} taskName - A TaskRegistry key with `sequences`
-         * @returns {string|null} A key of that task's sequences, or null
-         */
-        function resolveSequence(taskName, label) {
-            const sequences = getTask(taskName).sequences || {};
-            const normalized = label.trim().toLowerCase().replace(/[\s_-]+/g, '');
-
-            // Raw sequence key, e.g. "wk0" or "practice"
-            if (sequences[normalized]) return normalized;
-
-            // mymeds' "Training" session label maps onto the practice sequence (RELMED trial 1's
-            // screening sequence)
-            if (normalized === 'training' && sequences.practice) return 'practice';
-
-            // Week label, e.g. "Week 24" -> "wk24"
-            const week = normalized.match(/^week(\d+)$/);
-            if (week && sequences[`wk${week[1]}`]) return `wk${week[1]}`;
-
-            // Ordinal label, e.g. "Session 2" -> the 2nd sequence the study runs
-            const session = normalized.match(/^session(\d+)$/);
-            if (session) {
-                const key = sessionOrder[parseInt(session[1], 10) - 1];
-                if (key && sequences[key]) return key;
-            }
-
-            return null;
-        }
-
-        /**
-         * Resolves a session label to a session key without reference to one task, for modules:
-         * "Session 2" -> the 2nd key in sessionOrder, "Week 2" -> "wk2", "Training" ->
-         * "practice", and a raw key (e.g. "wk2", "practice") as is.
-         *
-         * @param {string} label - The session label from the URL
-         * @returns {string} A session key
-         */
-        function resolveSessionKey(label) {
-            const normalized = label.trim().toLowerCase().replace(/[\s_-]+/g, '');
-            if (normalized === 'training') return 'practice';
-            const week = normalized.match(/^week(\d+)$/);
-            if (week) return `wk${week[1]}`;
-            const session = normalized.match(/^session(\d+)$/);
-            if (session) return sessionOrder[parseInt(session[1], 10) - 1] || normalized;
-            return normalized;
-        }
-
-        /**
-         * Describes the session labels resolveSequence accepts for a task, derived from the same
-         * registry it resolves against so the error message can't drift from the behaviour.
+         * Describe the session labels accepted for a task using its registered sequences.
          *
          * @returns {string} Human-readable list of accepted labels
          */
@@ -320,6 +261,17 @@
             ].filter(Boolean).join(', ');
         }
 
+        function runTimeline(timeline) {
+            if (!window.simulating) return jsPsych.run(timeline);
+
+            // Control reads speed options on the plugin, outside the simulated trial data.
+            // Keep the study's existing simulation settings and recorded fields intact.
+            const speed = { speed_up: true, speed_up_factor: 10 };
+            const options = { data: { rt: 200, ...speed } };
+            if (window.previewMode) Object.assign(options, speed);
+            return jsPsych.simulate(timeline, 'visual', { default: options });
+        }
+
         // Function to run the experiment
         async function runExperiment() {
             try {
@@ -333,26 +285,22 @@
                 if (window.context !== 'relmed' && window.context !== 'prolific') {
                     throw new Error(`Missing or unrecognized "context" URL parameter ("${window.context}"). Expected "relmed" (also used for mymeds) or "prolific".`);
                 }
-                // REDCap rejects a submission with no session (post-data requires it), so this
-                // is fatal for every task even though only reversal maps it to a sequence.
+                // REDCap requires a session even for tasks without session variants.
                 if (!window.session) {
                     throw new Error('Missing "session" URL parameter. Launch this page via index.html rather than directly.');
                 }
 
+                const sessionKey = resolveSessionKey(window.session);
+                if (window.previewMode && !canPreview(moduleName ? 'module' : 'task', window.module, sessionKey)) {
+                    throw new Error('This preview is unavailable for the selected session. Choose a compatible session in the selector.');
+                }
                 if (moduleName) {
                     const module = getModule(moduleName); // throws a clear error for an unknown module
                     // The website's session label decides every task's session variant: PILT's
                     // and reversal's sequences, Robot Factory's runes. Every task in the module
                     // that has session variants must have this one: a task without it would build
                     // an empty timeline and silently contribute nothing.
-                    const sessionKey = resolveSessionKey(window.session);
-                    const lacking = module.elements
-                        .filter((element) => element.type === 'task')
-                        .filter((element) => {
-                            const keys = Object.keys(getTask(element.name).sequences || {});
-                            return keys.length > 0 && !keys.includes(sessionKey);
-                        })
-                        .map((element) => element.name);
+                    const lacking = missingModuleVariants(module, sessionKey);
                     if (lacking.length) {
                         throw new Error(`Unrecognized "session" URL parameter ("${window.session}") for module ${moduleName}: ${[...new Set(lacking)].join(', ')} has no "${sessionKey}" variant.`);
                     }
@@ -360,24 +308,13 @@
                     signalLoadSuccess();
                     // The module's own elements include its end message, which saves the data
                     // and ends the task (endExperiment).
-                    const fullModuleTimeline = [enterExperiment, ...moduleTimeline];
-                    if (window.simulating) {
-                        await jsPsych.simulate(fullModuleTimeline, "visual", {
-                            default: { data: { rt: 200, speed_up: true, speed_up_factor: 10 } }
-                        });
-                    } else {
-                        await jsPsych.run(fullModuleTimeline);
-                    }
+                    await runTimeline([enterExperiment, ...moduleTimeline]);
                     return;
                 }
 
                 // Tasks that vary by session: reversal picks its trial sequence from it, and Robot
                 // Factory its rune alphabet (so no participant meets the same runes twice).
-                const sessionTasks = ['reversal', 'robot_gng'];
-                const sequence = sessionTasks.includes(taskName)
-                    ? resolveSequence(taskName, window.session)
-                    : null;
-                if (sessionTasks.includes(taskName) && !sequence) {
+                if (['reversal', 'robot_gng'].includes(taskName) && !Object.hasOwn(getTask(taskName).sequences, sessionKey)) {
                     throw new Error(`Unrecognized "session" URL parameter ("${window.session}") - the ${taskName} task needs it to pick its session variant. Accepted: ${describeAcceptedSessions(taskName)}.`);
                 }
 
@@ -385,12 +322,43 @@
                 const taskInfo = getTaskInfo(taskName);
                 console.log('Task info:', taskInfo);
 
-                // Reversal selects a week-specific sequence and Robot Factory a session's runes;
-                // vigour uses session as metadata only.
-                const taskConfig =
-                    taskName === "reversal" ? { sequence }
-                    : taskName === "robot_gng" ? { session: sequence, sequence }
-                    : {};
+                // Reversal selects a week-specific sequence, Robot Factory a session's runes, and
+                // fishing_net optionally selects a schedule (?sequence= or matching session, or
+                // 'participant_random') and creature set (?stimulus_set=); vigour uses session as
+                // metadata only.
+                let taskConfig = {};
+                if (window.previewMode && taskName !== 'fishing_net') {
+                    taskConfig = previewTaskConfig(taskName, sessionKey);
+                } else if (taskName === "reversal") {
+                    taskConfig = { sequence: sessionKey };
+                } else if (taskName === "robot_gng") {
+                    taskConfig = { session: sessionKey, sequence: sessionKey };
+                } else if (taskName === "fishing_net") {
+                    const fishingNetSequences = getTask('fishing_net').sequences || {};
+                    const validFishingNetSequences = [...Object.keys(fishingNetSequences), 'participant_random'];
+                    const validFishingNetSets = ['set_1', 'set_2', 'session'];
+                    taskConfig = { session: window.previewMode ? sessionKey : window.session };
+                    if (urlParams.has('sequence')) {
+                        const explicitSeq = urlParams.get('sequence');
+                        if (!validFishingNetSequences.includes(explicitSeq)) {
+                            throw new Error(
+                                `Unrecognized "sequence" URL parameter ("${explicitSeq}") for fishing_net. Accepted: ${Object.keys(fishingNetSequences).join(', ')}, participant_random.`
+                            );
+                        }
+                        taskConfig.sequence = explicitSeq;
+                    } else if (fishingNetSequences[window.session]) {
+                        taskConfig.sequence = window.session;
+                    }
+                    if (urlParams.has('stimulus_set')) {
+                        const explicitSet = urlParams.get('stimulus_set');
+                        if (!validFishingNetSets.includes(explicitSet)) {
+                            throw new Error(
+                                `Unrecognized "stimulus_set" URL parameter ("${explicitSet}") for fishing_net. Accepted: set_1, set_2, session.`
+                            );
+                        }
+                        taskConfig.stimulus_set = explicitSet;
+                    }
+                }
 
                 const timeline = await createTaskTimeline(taskName, taskConfig);
                 console.log('Timeline created:', timeline);
@@ -405,40 +373,13 @@
                 const endTrial = {
                     type: jsPsychHtmlButtonResponse,
                     css_classes: ['instructions'],
-                    stimulus: `<p>Thank you for completing this task!</p>
-                        <p>When you click Continue, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
+                    stimulus: completionMessage('this task', 'Continue'),
                     choices: ['Continue'],
                     data: { trialphase: 'task_end' },
                     on_finish: endExperiment
                 };
 
-                // Create the complete timeline
-                const fullTimeline = [
-                    enterExperiment,
-                    ...timeline,
-                    endTrial
-                ];
-
-                // Run the experiment
-                if (window.simulating) {
-                    console.log('Simulating experiment run...');
-
-                    // Simulation options
-                    let simulation_options = {
-                            default: {
-                                data: {
-                                    rt: 200,
-                                    speed_up: true,
-                                    speed_up_factor: 10,
-                                }
-                            }
-                    }
-
-                    await jsPsych.simulate(fullTimeline, "visual", simulation_options);
-                } else {
-                    console.log('Running experiment...');
-                    await jsPsych.run(fullTimeline);
-                }
+                await runTimeline([enterExperiment, ...timeline, endTrial]);
 
             } catch (error) {
                 console.error('Error running experiment:', error);
@@ -449,11 +390,13 @@
                 errorContainer.innerHTML = `
                     <div style="text-align: center; padding: 50px;">
                         <h2>Error Loading Experiment</h2>
-                        <p>There was an error loading the ${taskName || 'requested'} task:</p>
-                        <p><strong>${error.message}</strong></p>
+                        <p><strong></strong></p>
                         <p>Please check the console for more details.</p>
+                        ${window.previewMode ? '<p><a href="index.html">Back to task selector</a></p>' : ''}
                     </div>
                 `;
+                // Error messages may contain values from a shared link.
+                errorContainer.querySelector('strong').textContent = error.message;
             }
         }
 

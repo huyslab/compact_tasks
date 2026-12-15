@@ -3,7 +3,7 @@
 
 export const ModuleRegistry = {
     full_battery: {
-        name: "Full RELEMD Task Battery",
+        name: "Full Task Battery",
         moduleConfig: { // Settings that apply to all tasks in the module unless overridden
             session: "wk0",
             sequence: "wk0"

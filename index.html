@@ -3,256 +3,116 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RELMED Task Battery</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+    <title>CoMPACT Task Battery · Preview</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "@utils/": "./core/utils/",
+                "@jspsych/": "./core/jspsych/",
+                "@tasks/": "./tasks/",
+                "@api/": "./api/",
+                "@images/": "./assets/images/"
+            }
         }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #333;
-        }
-
-        .container {
-            background: white;
-            padding: 40px;
-            border-radius: 12px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-            text-align: center;
-            max-width: 500px;
-            width: 90%;
-        }
-
-        .title {
-            font-size: 28px;
-            font-weight: 600;
-            margin-bottom: 10px;
-            color: #2c3e50;
-        }
-
-        .subtitle {
-            font-size: 16px;
-            color: #7f8c8d;
-            margin-bottom: 30px;
-        }
-
-        .form-group {
-            margin-bottom: 25px;
-        }
-
-        label {
-            display: block;
-            font-size: 14px;
-            font-weight: 500;
-            margin-bottom: 8px;
-            color: #555;
-            text-align: left;
-        }
-
-        input[type="text"],
-        select {
-            width: 100%;
-            padding: 12px 16px;
-            font-size: 16px;
-            border: 2px solid #e1e8ed;
-            border-radius: 8px;
-            transition: border-color 0.3s ease;
-            outline: none;
-            background: white;
-        }
-
-        input[type="text"]:focus,
-        select:focus {
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-        }
-
-        .start-button {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            padding: 14px 32px;
-            font-size: 16px;
-            font-weight: 600;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            width: 100%;
-        }
-
-        .start-button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
-        }
-
-        .start-button:active {
-            transform: translateY(0);
-        }
-
-        .start-button:disabled {
-            background: #bdc3c7;
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
-        }
-
-        .error-message {
-            color: #e74c3c;
-            font-size: 14px;
-            margin-top: 10px;
-            display: none;
-        }
-    </style>
+    </script>
+    <!-- Some registry entries define jsPsych trials at import time. -->
+    <script src="core/jspsych/jspsych.js"></script>
+    <script src="core/jspsych/plugin-html-keyboard-response.js"></script>
+    <script src="core/jspsych/plugin-html-button-response.js"></script>
+    <script src="core/jspsych/plugin-instructions.js"></script>
+    <script src="core/jspsych/plugin-preload.js"></script>
+    <script src="core/jspsych/plugin-call-function.js"></script>
+    <script src="core/jspsych/plugin-fullscreen.js"></script>
+    <link rel="stylesheet" href="preview.css">
+    <script type="module" src="preview.js"></script>
 </head>
 <body>
-    <div class="container">
-        
-        <form id="startForm">
-            <div class="form-group">
-                <label for="participantId">Participant ID:</label>
-                <input 
-                    type="text" 
-                    id="participantId" 
-                    name="participantId" 
-                    placeholder="Enter participant ID"
-                    required
-                    autocomplete="off"
-                >
+    <header>
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M3 12 20 3l17 9-17 9Z" fill="var(--tint)"/>
+            <path d="m3 20 17 9 17-9M3 28l17 9 17-9"/>
+        </svg>
+        <div>
+            <h1>CoMPACT Task Battery</h1>
+            <p>Preview a full module or a single task.</p>
+        </div>
+    </header>
+    <form id="selector" autocomplete="off">
+        <main>
+            <section class="panel settings" aria-label="Preview settings">
+                <label>Participant ID
+                    <input type="text" id="participantId" name="participantId" value="TST" spellcheck="false" autocapitalize="none" aria-describedby="errorMessage">
+                </label>
+                <fieldset>
+                    <legend>Context</legend>
+                    <div class="switch" id="context">
+                        <label><input type="radio" name="context" value="relmed" checked>CoMPACT</label>
+                        <label><input type="radio" name="context" value="prolific">Prolific</label>
+                    </div>
+                </fieldset>
+                <label>Session
+                    <select name="session" id="session"></select>
+                </label>
+                <fieldset>
+                    <legend>Run mode</legend>
+                    <div class="switch" id="runMode">
+                        <label><input type="radio" name="runMode" value="regular" checked>Regular</label>
+                        <label><input type="radio" name="runMode" value="simulate">Simulate</label>
+                    </div>
+                </fieldset>
+                <p id="errorMessage" role="alert"></p>
+            </section>
+            <div class="toolbar">
+                <div class="switch" id="mode" role="group" aria-label="Preview type">
+                    <label><input type="radio" name="mode" value="module" checked>Modules</label>
+                    <label><input type="radio" name="mode" value="task">Single tasks</label>
+                </div>
+                <span id="count"></span>
             </div>
-            
-            <div class="form-group">
-                <label for="context">Context:</label>
-                <select id="context" name="context" required>
-                    <option value="">Select context</option>
-                    <option value="relmed">RELMED</option>
-                    <option value="prolific">Prolific</option>
-                </select>
+            <div id="optionList">
+                <fieldset id="modules" aria-label="Modules"></fieldset>
+                <fieldset id="tasks" aria-label="Single tasks" hidden></fieldset>
             </div>
-
-            <div class="form-group">
-                <label for="task">Task:</label>
-                <select id="task" name="task" required>
-                    <option value="">Select task</option>
-                    <option value="vigour">Vigour</option>
-                    <option value="reversal">Reversal</option>
-                </select>
+            <template id="option">
+                <label class="option">
+                    <input type="radio">
+                    <span>
+                        <strong></strong>
+                        <code></code>
+                        <small></small>
+                    </span>
+                </label>
+            </template>
+        </main>
+        <aside class="panel" aria-label="Selected preview">
+            <div id="preview" aria-live="polite">
+                <h2 id="title">Loading task registry…</h2>
+                <p id="subtitle"></p>
+                <ol id="steps"></ol>
+                <p id="description"></p>
+                <p id="variants"></p>
             </div>
-
-            <div class="form-group">
-                <label for="session">Session:</label>
-                <select id="session" name="session" required>
-                    <option value="">Select session</option>
-                    <option value="Session 1">Session 1</option>
-                    <option value="Session 2">Session 2</option>
-                </select>
+            <div id="fishingSettings" hidden>
+                <label>Schedule<select name="sequence" id="sequence"></select></label>
+                <label>Creature set
+                    <select name="stimulus_set">
+                        <option value="set_1">Set 1</option>
+                        <option value="set_2">Set 2</option>
+                        <option value="session">By session</option>
+                    </select>
+                </label>
             </div>
-
-            <button type="submit" class="start-button" id="startButton">
-                Start Experiment
-            </button>
-            
-            <div class="error-message" id="errorMessage">
-                Please enter a valid participant ID
+            <div>
+                <label for="url">Preview link</label>
+                <div class="url-row">
+                    <input type="text" id="url" readonly>
+                    <button type="button" id="copyButton" disabled>Copy</button>
+                </div>
             </div>
-        </form>
-    </div>
-
-    <script>
-        document.getElementById('startForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-
-            const participantId = document.getElementById('participantId').value.trim();
-            const context = document.getElementById('context').value;
-            const task = document.getElementById('task').value;
-            const session = document.getElementById('session').value;
-            const errorMessage = document.getElementById('errorMessage');
-
-            // Hide error message
-            errorMessage.style.display = 'none';
-
-            // Validate participant ID
-            if (!participantId) {
-                errorMessage.textContent = 'Please enter a participant ID';
-                errorMessage.style.display = 'block';
-                return;
-            }
-
-            // Check if participant ID contains only valid characters (alphanumeric, hyphens, underscores)
-            if (!/^[a-zA-Z0-9_-]+$/.test(participantId)) {
-                errorMessage.textContent = 'Participant ID can only contain letters, numbers, hyphens, and underscores';
-                errorMessage.style.display = 'block';
-                return;
-            }
-
-            // Validate context selection
-            if (!context) {
-                errorMessage.textContent = 'Please select a context';
-                errorMessage.style.display = 'block';
-                return;
-            }
-
-            // Validate task selection
-            if (!task) {
-                errorMessage.textContent = 'Please select a task';
-                errorMessage.style.display = 'block';
-                return;
-            }
-
-            // Validate session selection
-            if (!session) {
-                errorMessage.textContent = 'Please select a session';
-                errorMessage.style.display = 'block';
-                return;
-            }
-
-            // Redirect to experiment.html with participant_id, context, task, and session parameters
-            window.location.href = `experiment.html?participant_id=${encodeURIComponent(participantId)}&context=${encodeURIComponent(context)}&task=${encodeURIComponent(task)}&session=${encodeURIComponent(session)}`;
-        });
-
-        // Enable real-time validation
-        document.getElementById('participantId').addEventListener('input', function() {
-            const errorMessage = document.getElementById('errorMessage');
-            if (this.value.trim()) {
-                errorMessage.style.display = 'none';
-            }
-        });
-
-        // Hide error message when context is selected
-        document.getElementById('context').addEventListener('change', function() {
-            const errorMessage = document.getElementById('errorMessage');
-            if (this.value) {
-                errorMessage.style.display = 'none';
-            }
-        });
-
-        // Hide error message when task is selected
-        document.getElementById('task').addEventListener('change', function() {
-            const errorMessage = document.getElementById('errorMessage');
-            if (this.value) {
-                errorMessage.style.display = 'none';
-            }
-        });
-
-        // Hide error message when session is selected
-        document.getElementById('session').addEventListener('change', function() {
-            const errorMessage = document.getElementById('errorMessage');
-            if (this.value) {
-                errorMessage.style.display = 'none';
-            }
-        });
-
-        // Focus on the input field when page loads
-        window.addEventListener('load', function() {
-            document.getElementById('participantId').focus();
-        });
-    </script>
+            <label class="new-tab"><input type="checkbox" id="newTab" name="newTab"> Open in new tab</label>
+            <button type="submit" id="startButton" disabled>Start</button>
+            <p class="notice">Preview only. No data is uploaded.</p>
+        </aside>
+    </form>
 </body>
 </html>

@@ -14,6 +14,18 @@
 
 import { endExperiment } from '@utils/index.js';
 
+// Resolve the notice when building the timeline, after experiment.html reads the URL.
+export function completionMessage(activity, button) {
+    const notice = window.previewMode
+        ? "This is a preview. No data will be uploaded."
+        : `When you click ${button}, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.`;
+    return `<p>Thank you for completing ${activity}!</p><p>${notice}</p>`;
+}
+
+function moduleEnd(activity) {
+    return { message: completionMessage(activity, 'next'), on_finish: endExperiment };
+}
+
 const formatted_warning_msg = `
     <div id='vigour-warning-temp' style="
     background-color: rgba(244, 206, 92, 0.9);
@@ -84,12 +96,7 @@ export const messages = {
                 key_forward: ' ',
                 show_clickable_nav: false
             },
-        end_message:  {
-            message: 
-                `<p>Thank you for completing this module!</p>
-                <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
-            on_finish: endExperiment
-        }
+        end_message: () => moduleEnd('this module')
     },
     // CoMPACT study session modules. Wording is for the study's ethics review.
     pilt_to_test: {
@@ -102,11 +109,7 @@ export const messages = {
             <br><p>It is perfectly natural to take a bit longer when you are learning something new. However, if you see this message a few times, it may be a sign that you are overthinking your choices.</p>
             <p>If you need help at any point, you can contact the study team using the details on the study website.</p>`
         ],
-        end_message: {
-            message: `<p>Thank you for completing this part of the session!</p>
-                <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
-            on_finish: endExperiment
-        },
+        end_message: () => moduleEnd('this part of the session'),
         resume_message: [
             `<p><b>Welcome back!</b></p><p>You will continue from where you left off.</p>`
         ]
@@ -116,11 +119,7 @@ export const messages = {
             `<p><b>Next: the robot factory</b></p>
             <p>In this game you will decide which robots to repair. As before, it is fast-paced and making mistakes is completely expected.</p>`
         ],
-        end_message: {
-            message: `<p>Thank you for completing this part of the session!</p>
-                <p>When you click next, your data will be uploaded to the secure server. This may take up to two minutes. Please don't close or refresh your browser at this time.</p>`,
-            on_finish: endExperiment
-        },
+        end_message: () => moduleEnd('this part of the session'),
         resume_message: [
             `<p><b>Welcome back!</b></p><p>You will continue from where you left off.</p>`
         ]

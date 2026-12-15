@@ -336,8 +336,8 @@ const enterExperiment = {
             n_warnings: 0
         })
 
-        // Prevent participant from terminating experiment unless in debug mode
-        if (!(window.participantID && window.participantID.includes("debug"))) {
+        // Let testers leave a preview at any point without a refresh prompt.
+        if (!window.previewMode && !(window.participantID && window.participantID.includes("debug"))) {
             preventParticipantTermination();
         }
 
